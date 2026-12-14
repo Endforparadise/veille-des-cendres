@@ -147,7 +147,7 @@ impl Game {
             toast: (0.0, String::new()), title: (0.0, String::new()), flash: 0.0, red_f: 0.0, bars: 0.0, lu_p: 0.0, dim: 0.0,
             m_break: None, cam: Vec2::ZERO, keys: Keys::default(), press: Keys::default(), stick: None, uid: 0, biome: 99,
             vw: 600.0, vh: 375.0, zm: 1.45, rt: None, lrt: None, mat, sans, serif, ui_s: 1.0, sw: 960.0, touch: false,
-            stick_id: None, stick_o: Vec2::ZERO, btn_id: [None; 4], sel: 0, sound: true, acc: 0.0, fps: 60.0,
+            stick_id: None, stick_o: Vec2::ZERO, btn_id: [None; 4], sel: 0, sound: true, acc: 0.0, fps: 60.0, god: false,
         };
         g.layout();
         g

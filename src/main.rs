@@ -257,7 +257,7 @@ struct Keys { left: bool, right: bool, up: bool, down: bool, jump: bool, atk: bo
 #[derive(Clone, PartialEq)]
 enum Menu { None, Title, Confirm, Classes(bool), Camp, Shop, Gift(u8), Death(i32), Victory }
 #[derive(Clone, Copy, PartialEq)]
-enum Act { Continue, NewGame, Wipe, Sound, Class(usize), ToClasses, ToShop, Up(usize), Close, Back, Respawn }
+enum Act { Continue, NewGame, Wipe, Sound, God, Class(usize), ToClasses, ToShop, Up(usize), Close, Back, Respawn }
 
 struct Game {
     rooms: Vec<Room>, ri: usize, meta: Meta, p: Pl,
@@ -270,7 +270,7 @@ struct Game {
     // affichage
     vw: f32, vh: f32, zm: f32, rt: Option<RenderTarget>, lrt: Option<RenderTarget>, mat: Material, sans: Font, serif: Font,
     ui_s: f32, sw: f32, touch: bool, stick_id: Option<u64>, stick_o: Vec2, btn_id: [Option<u64>; 4],
-    sel: usize, sound: bool, acc: f32, fps: f32,
+    sel: usize, sound: bool, acc: f32, fps: f32, god: bool,
 }
 
 impl Game {
@@ -293,13 +293,14 @@ impl Game {
         let sh = m.shade.unwrap_or((usize::MAX, 0.0, 0.0, 0));
         let vals = [
             SAVE_V, m.flags as i32, m.lueur, m.up_hp, m.up_dmg, m.cls as i32, m.camp as i32, m.seen as i32,
-            if m.shade.is_some() { sh.0 as i32 } else { -1 }, sh.1 as i32, sh.2 as i32, sh.3, self.sound as i32,
+            if m.shade.is_some() { sh.0 as i32 } else { -1 }, sh.1 as i32, sh.2 as i32, sh.3, self.sound as i32, self.god as i32,
         ];
         for (i, v) in vals.iter().enumerate() { js::save(i as i32, *v); }
     }
     fn load(&mut self) {
         let g = |i| js::load(i);
         if g(12) >= 0 { self.sound = g(12) != 0; }
+        self.god = g(13) == 1;
         if g(0) != SAVE_V { return; }
         let sr = g(8);
         self.meta = Meta {
@@ -449,7 +450,7 @@ impl Game {
 
     // ---------- joueur ----------
     fn hurt(&mut self, n: i32, sx: f32) {
-        if self.p.inv > 0.0 || self.p.dash_t > 0.0 || self.p.shadow > 0.0 || !self.playing() { return; }
+        if self.god || self.p.inv > 0.0 || self.p.dash_t > 0.0 || self.p.shadow > 0.0 || !self.playing() { return; }
         if self.p.guard > 0.0 {
             self.sfx(Sx::Block);
             let (cx, cy) = (self.p.b.cx(), self.p.b.cy());
@@ -479,8 +480,10 @@ impl Game {
         if self.p.hp <= 0 { self.die(); }
     }
     fn hazard(&mut self) {
-        self.m_break = Some((self.p.hp - 1, 0.5));
-        self.p.hp -= 1;
+        if !self.god {
+            self.m_break = Some((self.p.hp - 1, 0.5));
+            self.p.hp -= 1;
+        }
         self.sfx(Sx::Hurt);
         self.shake = 8.0;
         self.red_f = 0.5;
@@ -1116,6 +1119,8 @@ impl Game {
         self.time += dt;
         let k = self.keys;
         let pr = self.press;
+        let god = self.god;
+        if god { self.meta.flags |= F_DASH | F_GRIP | F_WINGS; self.meta.lueur = self.meta.lueur.max(999); }
         let wings = self.has(F_WINGS);
         let can_dash = self.has(F_DASH);
         let grip = self.has(F_GRIP);
@@ -1126,6 +1131,7 @@ impl Game {
             p.drop_t -= dt; p.combo_t -= dt; p.ph += p.b.vx.abs() * dt * 0.055; p.atk_q -= dt; p.guard -= dt; p.wall_lock -= dt;
             p.spec_t -= dt; p.cast -= dt;
             if p.cls == 3 { p.fer = (p.fer + 3.0 * dt).min(99.0); }
+            if god { p.fer = 99.0; if !p.b.on_g { p.air_j = p.air_j.max(1); } }
             if pr.jump { p.jbuf = 0.12; }
             if p.b.on_g { p.coyote = 0.1; p.air_j = wings as i32; p.can_dash = true; p.bounced = false; }
         }

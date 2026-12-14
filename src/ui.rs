@@ -50,6 +50,15 @@ impl Game {
         [(vec2(w - 190.0, h - 178.0), 32.0), (vec2(w - 90.0, h - 105.0), 46.0), (vec2(w - 198.0, h - 70.0), 38.0), (vec2(w - 86.0, h - 222.0), 32.0)]
     }
     fn stick_home(&self) -> Vec2 { vec2(125.0, VH - 115.0) }
+    /// pause, et salle suivante en mode dieu
+    fn top_btns(&self) -> [Vec2; 2] { [vec2(self.sw - 32.0, 126.0), vec2(self.sw - 74.0, 126.0)] }
+    /// clic ou tap sur pause / téléport ; vrai si consommé
+    fn top_tap(&mut self, p: Vec2) -> bool {
+        let [pa, tp] = self.top_btns();
+        if p.distance(pa) < 22.0 { self.open(Menu::Title); return true; }
+        if self.god && p.distance(tp) < 22.0 { self.debug_next(); return true; }
+        false
+    }
 
     pub fn input(&mut self) {
         let kd = |ks: &[KeyCode]| ks.iter().any(|k| is_key_down(*k));
@@ -72,6 +81,7 @@ impl Game {
             match t.phase {
                 TouchPhase::Started => {
                     if in_menu { tap = Some(p); continue; }
+                    if self.top_tap(p) { continue; }
                     let bp = self.btn_pos();
                     let mut hit = false;
                     for (i, (c, r)) in bp.iter().enumerate() {
@@ -123,6 +133,12 @@ impl Game {
         pr.dash |= k.dash && !prev.dash;
         pr.spec |= k.spec && !prev.spec;
         if is_key_pressed(KeyCode::M) { self.sound = !self.sound; self.save(); }
+        if !in_menu && !self.touch && is_mouse_button_pressed(MouseButton::Left) {
+            let mp = vec2(mouse_position().0, mouse_position().1) / self.ui_s;
+            self.top_tap(mp);
+        }
+        if !in_menu && (is_key_pressed(KeyCode::Escape) || is_key_pressed(KeyCode::P)) { self.open(Menu::Title); }
+        if self.god && !in_menu && is_key_pressed(KeyCode::N) { self.debug_next(); }
         if option_env!("VEILLE_DEBUG").is_some() && !in_menu {
             if is_key_pressed(KeyCode::N) { self.debug_next(); }
             if is_key_pressed(KeyCode::G) { self.meta.flags |= F_DASH | F_GRIP | F_WINGS; self.say("Debug : capacités accordées."); }
@@ -169,6 +185,16 @@ impl Game {
             }
             Act::Wipe => self.new_game(),
             Act::Sound => { self.sound = !self.sound; self.save(); }
+            Act::God => {
+                self.god = !self.god;
+                if self.god {
+                    self.meta.flags |= F_DASH | F_GRIP | F_WINGS;
+                    self.meta.lueur = self.meta.lueur.max(999);
+                    self.p.hp = self.max_hp();
+                }
+                self.sfx(Sx::Pick);
+                self.save();
+            }
             Act::Class(c) => {
                 let first = matches!(self.menu, Menu::Classes(true));
                 self.sfx(Sx::Pick);
@@ -259,6 +285,7 @@ impl Game {
                 if self.has(F_START) { b.push(("Continuer".to_string(), Act::Continue, true)); }
                 b.push(("Nouvelle partie".to_string(), Act::NewGame, true));
                 b.push((format!("Son : {}", if self.sound { "activé" } else { "coupé" }), Act::Sound, true));
+                b.push((format!("Mode dieu : {}", if self.god { "activé" } else { "coupé" }), Act::God, true));
                 let lead = if self.has(F_START) {
                     let n = (self.meta.flags & (F_B1 | F_B2 | F_B3)).count_ones();
                     format!("{} · {} boss vaincu{} sur 3 · {} Lueur.", CLASSES[self.meta.cls].name, n, if n > 1 { "s" } else { "" }, self.meta.lueur)
@@ -539,6 +566,19 @@ impl Game {
                 ix += 26.0;
             }
             self.minimap(&g);
+        }
+        if self.playing() {
+            let [pa, tp] = self.top_btns();
+            g.circ(pa.x, pa.y, 15.0, ha(0x0a0910, 0.6));
+            g.ring(pa.x, pa.y, 15.0, 1.5, ha(0xebe6da, 0.4));
+            g.rect(pa.x - 5.0, pa.y - 6.0, 3.5, 12.0, ha(0xebe6da, 0.8));
+            g.rect(pa.x + 1.5, pa.y - 6.0, 3.5, 12.0, ha(0xebe6da, 0.8));
+            if self.god {
+                g.circ(tp.x, tp.y, 15.0, ha(0x0a0910, 0.6));
+                g.ring(tp.x, tp.y, 15.0, 1.5, ha(0xffd27a, 0.7));
+                for d in [-5.0, 2.0] { g.stroke(&Path::new().m(tp.x + d - 3.0, tp.y - 6.0).l(tp.x + d + 3.0, tp.y).l(tp.x + d - 3.0, tp.y + 6.0), 2.0, hx(0xffd27a)); }
+                self.txt("MODE DIEU", tp.x - 22.0, tp.y + 5.0, 12.0, hx(0xffd27a), false, 1.0, 1.0);
+            }
         }
         if self.title.0 > 0.0 {
             let a = (self.title.0.min(2.6 - self.title.0 + 0.3) * 1.5).clamp(0.0, 1.0);
