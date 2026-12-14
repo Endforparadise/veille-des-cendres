@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Veille des Cendres (Rust)</title>
+<meta name="claude:search" content="Veille des Cendres, metroidvania 2D médiéval en Rust et WebAssembly : neuf salles reliées (bourg, remparts, ossuaire, clocher, palais), trois boss, des énigmes de leviers, de runes et de braseros, des dons (Élan, Griffes de lierre, Cape du vent) qui ouvrent des zones déjà vues, des feux de camp pour se reposer et cinq classes jouables : Chevalier, Archère, Assassin, Mage et Berserker. Jouable au clavier ou au tactile.">
+<style>
+html,body{margin:0;height:100%;background:#07060b;overflow:hidden;overscroll-behavior:none;touch-action:none;-webkit-user-select:none;user-select:none}
+canvas{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;display:block;outline:none}
+#ld{position:fixed;inset:0;display:grid;place-content:center;gap:10px;text-align:center;color:#e7e3da;font:16px/1.4 system-ui,sans-serif;background:#07060b}
+#ld b{font:700 30px Georgia,serif;letter-spacing:.02em}
+#lp{color:#6ff0d6}
+</style>
+</head>
+<body>
+<canvas id="glcanvas" tabindex="1"></canvas>
+<div id="ld"><b>Veille des Cendres</b><span id="lp">Chargement…</span></div>
+<script>var register_plugin;</script>
+<script src="mq_js_bundle.js"></script>
+<script>
+{
+// Son : petits synthés WebAudio, mêmes réglages que la version JavaScript
+const SFX=[[420,640,.08,'triangle',.05],[340,120,.09,'sawtooth',.03],[460,160,.09,'sawtooth',.03],[220,55,.2,'sawtooth',.06],[190,60,.1,'square',.05],[240,70,.28,'sawtooth',.07],[620,180,.12,'sine',.05],[900,1400,.06,'sine',.025],[130,80,.45,'square',.06],[260,170,.16,'triangle',.04],[90,35,.4,'square',.09],[500,1000,.25,'sine',.05],[700,300,.07,'triangle',.04],[300,900,.22,'sine',.05],[1200,600,.12,'square',.04],[520,780,.3,'sine',.05],[200,120,.3,'sawtooth',.05],[150,400,.25,'sawtooth',.03]];
+let AC=null;
+const unlock=()=>{if(!AC){try{AC=new(window.AudioContext||window.webkitAudioContext)()}catch(e){}}if(AC&&AC.state==='suspended')AC.resume().catch(()=>{})};
+addEventListener('pointerdown',unlock,true);addEventListener('keydown',unlock,true);addEventListener('touchstart',unlock,{capture:true,passive:true});
+const env=importObject.env;
+env.veille_sfx=k=>{const p=SFX[k];if(!AC||!p)return;try{const o=AC.createOscillator(),g=AC.createGain(),t=AC.currentTime;o.type=p[3];o.frequency.setValueAtTime(p[0],t);o.frequency.exponentialRampToValueAtTime(p[1],t+p[2]);g.gain.setValueAtTime(p[4],t);g.gain.exponentialRampToValueAtTime(.0001,t+p[2]);o.connect(g).connect(AC.destination);o.start(t);o.stop(t+p[2]+.02)}catch(e){}};
+env.veille_vib=ms=>{try{navigator.vibrate&&navigator.vibrate(ms)}catch(e){}};
+env.veille_save=(i,v)=>{try{localStorage.setItem('veille-mv-'+i,String(v))}catch(e){}};
+env.veille_load=i=>{try{const v=localStorage.getItem('veille-mv-'+i);return v===null?-1:(parseInt(v,10)|0)}catch(e){return -1}};
+// Sur téléphone : plein écran paysage au premier toucher (sans bouton qui gêne la vue)
+let fsTried=false;
+canvas.addEventListener('touchend',()=>{if(fsTried||document.fullscreenElement)return;fsTried=true;try{const el=document.documentElement,p=el.requestFullscreen&&el.requestFullscreen({navigationUI:'hide'});if(p&&p.then)p.then(()=>{try{screen.orientation&&screen.orientation.lock&&screen.orientation.lock('landscape').catch(()=>{})}catch(e){}}).catch(()=>{})}catch(e){}});
+// Chargement du WebAssembly en octets (fonctionne quel que soit le type MIME servi)
+async function boot(){
+ const lp=document.getElementById('lp');
+ try{
+  const r=await fetch('veille.wasm');if(!r.ok)throw new Error('HTTP '+r.status);
+  const total=+r.headers.get('Content-Length')||0;let bytes;
+  if(r.body&&r.body.getReader){const rd=r.body.getReader(),parts=[];let got=0;
+   for(;;){const{done,value}=await rd.read();if(done)break;parts.push(value);got+=value.length;lp.textContent='Chargement… '+(total?Math.min(100,Math.round(got/total*100))+' %':Math.round(got/1024)+' Ko')}
+   bytes=new Uint8Array(got);let o=0;for(const c of parts){bytes.set(c,o);o+=c.length}}
+  else bytes=new Uint8Array(await r.arrayBuffer());
+  register_plugins(plugins);
+  const mod=await WebAssembly.compile(bytes);add_missing_functions_stabs(mod);
+  const inst=await WebAssembly.instantiate(mod,importObject);
+  wasm_memory=inst.exports.memory;wasm_exports=inst.exports;init_plugins(plugins);
+  document.getElementById('ld').remove();canvas.focus();inst.exports.main();
+ }catch(e){lp.textContent='Impossible de lancer le jeu : '+(e&&e.message||e)}}
+boot();
+}
+</script>
+</body>
+</html>
