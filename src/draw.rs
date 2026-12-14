@@ -770,6 +770,121 @@ impl Game {
         }
     }
 
+    /// végétation vivante propre à chaque zone, qui ondule au vent et s'écarte au passage du héros
+    fn foliage(&self, g: &G, cam: Vec2) {
+        let rm = &self.rooms[self.ri];
+        let bio = DEFS[self.ri].biome;
+        let pl = &PALS[bio];
+        let t = self.time;
+        let (x0, x1) = ((cam.x / T) as i32 - 1, ((cam.x + self.vw) / T) as i32 + 1);
+        let (y0, y1) = ((cam.y / T) as i32, ((cam.y + self.vh) / T) as i32 + 1);
+        let (rw, rh) = (rm.w as i32, rm.h as i32);
+        let sol = |x: i32, y: i32| x >= 0 && y >= 0 && x < rw && y < rh && matches!(rm.g[y as usize][x as usize], b'#' | b'L');
+        let (px, pfeet) = (self.p.b.cx(), self.p.b.y + self.p.b.h);
+        for ty in y0.max(1)..y1.min(rh) {
+            for tx in x0.max(0)..x1.min(rw) {
+                if !sol(tx, ty) || sol(tx, ty - 1) || rm.g[(ty - 1) as usize][tx as usize] != b'.' { continue; }
+                let h1 = ((tx * 7919 + ty * 104729) as u32).wrapping_mul(2654435761);
+                let hf = |n: u32| ((h1.rotate_left(n * 5) >> 8) & 0xffff) as f32 / 65535.0;
+                if hf(1) > 0.55 { continue; }
+                let bx = tx as f32 * T + 4.0 + hf(2) * 24.0;
+                let by = ty as f32 * T + 1.0;
+                let wind = (t * 1.3 + bx * 0.02).sin() * 0.12 + (t * 2.7 + bx * 0.05).sin() * 0.05;
+                let d = px - bx;
+                let push = if d.abs() < 22.0 && (pfeet - by).abs() < 10.0 { -d.signum() * (1.0 - d.abs() / 22.0) * 0.7 } else { 0.0 };
+                let bend = wind + push;
+                let sz = 0.8 + hf(3) * 0.6;
+                match bio {
+                    2 => {
+                        // champignons luisants et mousse
+                        for j in 0..(1 + (hf(4) * 3.0) as i32) {
+                            let mx = bx + j as f32 * 6.0 - 4.0;
+                            let mh = (6.0 + hf(5 + j as u32) * 9.0) * sz;
+                            let tip = vec2(mx + bend * mh * 0.6, by - mh);
+                            g.stroke(&Path::new().m(mx, by).q(mx, by - mh * 0.6, tip.x, tip.y), 1.6, hx(0xb8c8c0));
+                            g.circ(tip.x, tip.y, 9.0 * sz, ha(0x6ff0d6, 0.08 + 0.04 * (t * 2.0 + mx).sin()));
+                            g.fill(&Path::new().m(tip.x - 5.0 * sz, tip.y + 1.0).q(tip.x, tip.y - 6.0 * sz, tip.x + 5.0 * sz, tip.y + 1.0), hx(0x3fb8a0));
+                            g.circ(tip.x - 1.5, tip.y - 1.5 * sz, 1.0, ha(0xd8fff4, 0.9));
+                        }
+                    }
+                    3 => {
+                        // hautes herbes dorées à épis
+                        for j in 0..5 {
+                            let gx = bx + j as f32 * 3.0 - 6.0;
+                            let gh = (14.0 + hf(6 + j as u32) * 14.0) * sz;
+                            let tip = vec2(gx + bend * gh, by - gh + (bend * gh * 0.2).abs());
+                            g.stroke(&Path::new().m(gx, by).q(gx + bend * gh * 0.3, by - gh * 0.6, tip.x, tip.y), 1.3, hx(mix(0xc89a4a, 0x6a4a22, hf(9 + j as u32) * 0.6)));
+                            if j % 2 == 0 { g.ell(tip.x, tip.y, 1.6, 4.0, bend, hx(0xe8c070)); }
+                        }
+                    }
+                    4 => {
+                        // rosier : feuilles sombres et fleurs pourpres
+                        for j in 0..4 {
+                            let a = -PI / 2.0 + (j as f32 - 1.5) * 0.5 + bend;
+                            let l = (8.0 + hf(7 + j as u32) * 8.0) * sz;
+                            let e = vec2(bx + a.cos() * l, by + a.sin() * l);
+                            g.stroke(&Path::new().m(bx, by).q(bx + a.cos() * l * 0.5 + 2.0, by + a.sin() * l * 0.5, e.x, e.y), 1.4, hx(0x2c4a2c));
+                            g.ell(e.x - 2.0, e.y + 3.0, 3.0, 1.6, a, hx(0x355a34));
+                            if j % 2 == 1 {
+                                g.circ(e.x, e.y, 3.4 * sz, hx(0x8a1a3a));
+                                g.circ(e.x + 0.6, e.y - 0.6, 1.8 * sz, hx(0xc8345a));
+                            }
+                        }
+                    }
+                    1 => {
+                        // herbes givrées
+                        for j in 0..4 {
+                            let gx = bx + j as f32 * 3.5 - 5.0;
+                            let gh = (6.0 + hf(6 + j as u32) * 8.0) * sz;
+                            g.stroke(&Path::new().m(gx, by).q(gx + bend * gh * 0.3, by - gh * 0.6, gx + bend * gh, by - gh), 1.2, hx(0xa8b8cc));
+                        }
+                    }
+                    _ => {
+                        // fougères
+                        for j in 0..3 {
+                            let a = -PI / 2.0 + (j as f32 - 1.0) * 0.75 + bend;
+                            let l = (12.0 + hf(7 + j as u32) * 9.0) * sz;
+                            let mut prev = vec2(bx, by);
+                            for k in 1..=6 {
+                                let tk = k as f32 / 6.0;
+                                let aa = a + tk * 0.9 * (j as f32 - 1.0 + bend * 2.0).signum() * 0.5;
+                                let p2 = vec2(bx + aa.cos() * l * tk, by + aa.sin() * l * tk);
+                                g.line(prev.x, prev.y, p2.x, p2.y, 1.2, hx(0x3e6a32));
+                                let ls = 3.4 * (1.0 - tk * 0.7);
+                                g.ell(p2.x + (aa + 1.4).cos() * ls * 0.6, p2.y + (aa + 1.4).sin() * ls * 0.6, ls, 1.1, aa + 1.4, hx(pl.acc));
+                                g.ell(p2.x + (aa - 1.4).cos() * ls * 0.6, p2.y + (aa - 1.4).sin() * ls * 0.6, ls, 1.1, aa - 1.4, hx(mix(pl.acc, 0x000000, 0.2)));
+                                prev = p2;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// météo de chaque zone : poussière, neige, spores, feuilles mortes, pétales
+    fn weather(&self, g: &G, cam: Vec2) {
+        let bio = DEFS[self.ri].biome;
+        let t = self.time;
+        let (w, h) = (self.vw + 80.0, self.vh + 80.0);
+        let n = match bio { 1 => 70, 2 => 36, 3 => 26, 4 => 30, _ => 30 };
+        for i in 0..n {
+            let hs = ((i as u32 + 1).wrapping_mul(2654435761) >> 8) as f32 / 16777216.0;
+            let hs2 = ((i as u32 + 7).wrapping_mul(40503) % 1000) as f32 / 1000.0;
+            let (vx, vy) = match bio { 1 => (-18.0, 40.0 + hs2 * 30.0), 2 => (4.0, -14.0 - hs2 * 10.0), 3 => (-22.0, 26.0 + hs2 * 12.0), 4 => (-12.0, 20.0 + hs2 * 10.0), _ => (5.0, -4.0) };
+            let x = (hs * w + vx * t + (t * 0.8 + i as f32).sin() * 12.0 - cam.x * 0.15).rem_euclid(w) + cam.x - 40.0;
+            let y = (hs2 * h + vy * t - cam.y * 0.15).rem_euclid(h) + cam.y - 40.0;
+            let spin = t * (1.5 + hs * 2.0) + i as f32;
+            match bio {
+                1 => g.circ(x, y, 0.8 + hs * 1.4, ha(0xeef2ff, 0.55)),
+                2 => { g.circ(x, y, 4.0, ha(0x6ff0d6, 0.08)); g.circ(x, y, 1.1, ha(0xb8fff0, 0.7 + 0.3 * (t * 3.0 + hs * 9.0).sin())); }
+                3 => g.ell(x, y, 3.2, 1.6 * spin.sin().abs() + 0.4, spin * 0.5, hx(if i % 3 == 0 { 0xc85a2a } else { 0xd89a3a })),
+                4 => if i % 3 == 0 { g.circ(x, y, 1.0, ha(0xffd27a, 0.6)) } else { g.ell(x, y, 2.6, 1.4 * spin.sin().abs() + 0.3, spin * 0.4, hx(0xa8244a)) },
+                _ => g.circ(x, y, 0.9 + hs, ha(0xe8e0c8, 0.25 + 0.2 * (t + hs * 6.0).sin())),
+            }
+        }
+    }
+
     fn draw_foe(&self, g: &mut G, e: &Foe) {
         let t = self.time;
         let (cx, by) = (e.b.cx(), e.b.y + e.b.h);
@@ -850,44 +965,60 @@ impl Game {
             g.tr(cx, cy);
             g.rot(a);
             if a.cos() < -0.01 || (a.cos().abs() <= 0.01 && p.face < 0.0) { g.scl(1.0, -1.0); }
+            // traînées en croissant : halo coloré, lame pleine, cœur blanc ; la queue s'efface
+            let slash = |g: &G, r: f32, th: f32, a0: f32, cur: f32, col: u32, fade: f32| {
+                g.crescent(0.0, 0.0, r, th * 1.9, a0, cur, ha(col, 0.28 * fade), 1.4);
+                g.crescent(0.0, 0.0, r, th, a0, cur, ha(mix(col, 0xffffff, 0.35), 0.9 * fade), 1.1);
+                g.crescent(0.0, 0.0, r + th * 0.12, th * 0.32, a0, cur, ha(0xffffff, fade), 0.8);
+            };
             match cls {
                 4 => {
-                    // coup de marteau : large arc par-dessus l'épaule
+                    // coup de marteau : très large arc par-dessus l'épaule, braises au bout
                     let kk = (k * 1.25).min(1.0);
                     let e2 = kk * kk;
-                    let (a0, a1) = (-2.4f32, 0.5f32);
+                    let (a0, a1) = (-2.5f32, 0.6f32);
                     let cur = a0 + (a1 - a0) * e2;
-                    g.alpha = if k < 0.3 { k / 0.3 * 0.6 } else { 1.0 - k * 0.6 };
-                    g.band(2.0, rc * 1.05, -2.0, rc * 0.55, a0.min(cur), cur.max(a0), ha(0xff9a5a, 0.4));
-                    let s0 = (cur - 0.6).max(a0);
-                    g.band(3.0, rc, 0.0, rc * 0.78, s0.min(cur), cur.max(s0), ha(0xffe0c0, 0.85));
+                    let fade = if k < 0.25 { k / 0.25 } else { 1.0 - (k - 0.25) * 0.9 };
+                    slash(g, rc * 0.78, rc * 0.5, a0, cur, 0xff8a3a, fade.max(0.0));
+                    if kk > 0.7 {
+                        for j in 0..5 { let aa = cur - j as f32 * 0.12; g.circ(aa.cos() * rc * (0.9 + j as f32 * 0.05), aa.sin() * rc, 2.2 - j as f32 * 0.3, ha(0xffd27a, fade)); }
+                    }
                 }
                 2 => {
+                    // dagues : deux entailles rapides et fines
                     let sg = if c == 2 { -1.0 } else { 1.0 };
-                    let (a0, a1) = (-0.9 * sg, 0.9 * sg);
+                    let (a0, a1) = (-1.1 * sg, 1.0 * sg);
                     let cur = a0 + (a1 - a0) * e;
-                    g.alpha = 1.0 - k * 0.7;
-                    g.band(2.0, rc * 1.02, -2.0, rc * 0.8, a0.min(cur), a0.max(cur), ha(0xc9c2ff, 0.45));
-                    g.line_butt(rc * 0.3, -2.0 * sg, rc * (0.6 + e * 0.5), 0.0, 2.0, ha(0xffffff, 0.8));
+                    let fade = 1.0 - k * 0.8;
+                    slash(g, rc * 0.82, rc * 0.28, a0, cur, 0xa890ff, fade);
+                    let a2 = cur - 0.35 * sg;
+                    g.crescent(0.0, 0.0, rc * 0.62, rc * 0.16, a0 + 0.3 * sg, a2, ha(0xd8ccff, 0.7 * fade), 1.0);
                 }
                 _ => {
                     if c == 3 {
-                        g.alpha = 1.0 - k * 0.55;
-                        let len = rc * (0.55 + e * 0.75);
-                        g.fill(&Path::new().m(-6.0, -13.0).q(len * 0.6, -11.0, len, 0.0).q(len * 0.6, 11.0, -6.0, 13.0), ha(0x8fb8ff, 0.6));
-                        g.fill(&Path::new().m(4.0, -4.0).q(len * 0.7, -3.0, len + 6.0, 0.0).q(len * 0.7, 3.0, 4.0, 4.0), hx(0xffffff));
-                        for y in [-18.0f32, -9.0, 9.0, 18.0] {
-                            g.line_butt(len * 0.2 - e * 20.0, y, len * 0.75 - e * 10.0, y * 0.6, 1.5, ha(0xe7e3da, 0.7));
+                        // estoc final : lame de lumière qui s'allonge, lignes de vitesse
+                        let fade = 1.0 - k * 0.6;
+                        let len = rc * (0.55 + e * 0.8);
+                        g.alpha = fade;
+                        g.fill(&Path::new().m(-8.0, -15.0).q(len * 0.55, -13.0, len + 4.0, 0.0).q(len * 0.55, 13.0, -8.0, 15.0), ha(0x7fb0ff, 0.3));
+                        g.fill(&Path::new().m(-4.0, -9.0).q(len * 0.6, -7.0, len, 0.0).q(len * 0.6, 7.0, -4.0, 9.0), ha(0xb8d4ff, 0.85));
+                        g.fill(&Path::new().m(4.0, -3.0).q(len * 0.7, -2.0, len + 8.0, 0.0).q(len * 0.7, 2.0, 4.0, 3.0), hx(0xffffff));
+                        for (j, y) in [-20.0f32, -11.0, 11.0, 20.0].iter().enumerate() {
+                            let o = (j as f32 * 7.0 + e * 30.0) % 18.0;
+                            g.line(len * 0.15 - o, *y, len * 0.7 - o, *y * 0.55, 1.2, ha(0xe7eeff, 0.6));
                         }
+                        g.alpha = 1.0;
                     } else {
+                        // épée : larges croissants alternés haut / bas
                         let sg = if c == 2 { -1.0 } else { 1.0 };
-                        let (a0, a1) = (-1.3 * sg, 1.3 * sg);
+                        let (a0, a1) = (-1.45 * sg, 1.35 * sg);
                         let cur = a0 + (a1 - a0) * e;
-                        let w = if c == 2 { 0.85 } else { 0.72 };
-                        g.alpha = 1.0 - k * 0.6;
-                        g.band(2.0, rc * 1.04, -2.0, rc * w, a0.min(cur), a0.max(cur), ha(0x8fb8ff, 0.45));
-                        let t0 = cur - 0.9 * sg;
-                        g.band(4.0, rc, -1.0, rc * (w + 0.08), t0.min(cur), t0.max(cur), hx(0xf2f6ff));
+                        let fade = 1.0 - k * 0.7;
+                        slash(g, rc * 0.84, rc * if c == 2 { 0.46 } else { 0.38 }, a0, cur, 0x6fa8ff, fade);
+                        if k < 0.6 {
+                            let tip = vec2(cur.cos(), cur.sin()) * rc * 0.9;
+                            g.circ(tip.x, tip.y, 3.0 * (1.0 - k), ha(0xffffff, 0.9));
+                        }
                     }
                 }
             }
@@ -1082,6 +1213,7 @@ impl Game {
             draw_texture_ex(&cache.texture, -cam.x, -cam.y, WHITE, DrawTextureParams { dest_size: Some(vec2(rm.w as f32 * T, rm.h as f32 * T)), ..Default::default() });
         }
         self.draw_dyn(&mut g);
+        self.foliage(&g, cam);
         for (k, &o) in objs.iter().enumerate() {
             if !matches!(o.0, Ob::Mural | Ob::Torch) { self.draw_obj(&mut g, k, o); }
         }
@@ -1115,19 +1247,27 @@ impl Game {
             g.ring(r.x, r.y, r.r * (0.2 + k * 0.8), 3.0 * (1.0 - k) + 1.0, ha(r.c, 1.0 - k));
         }
         for s in &self.sparks {
+            // impact : éclat en étoile, entaille croisée et onde
             let k = 1.0 - s.3 / 0.14;
-            for j in 0..4 {
-                let a = s.2 + j as f32 * PI / 2.0;
-                let r0 = 6.0 + k * 10.0;
-                let r1 = r0 + 18.0 * (1.0 - k) + 6.0;
-                g.line_butt(s.0 + a.cos() * r0, s.1 + a.sin() * r0, s.0 + a.cos() * r1, s.1 + a.sin() * r1, 3.0 * (1.0 - k) + 0.5, WHITE);
+            let a0 = s.2;
+            g.circ(s.0, s.1, 16.0 * (1.0 - k) + 4.0, ha(0xffffff, 0.35 * (1.0 - k)));
+            g.ring(s.0, s.1, 8.0 + k * 26.0, 2.5 * (1.0 - k) + 0.5, ha(0xffe8c8, 1.0 - k));
+            for j in 0..8 {
+                let a = a0 + j as f32 * PI / 4.0;
+                let long = if j % 2 == 0 { 1.0 } else { 0.5 };
+                let r0 = 4.0 + k * 10.0;
+                let r1 = r0 + (26.0 * (1.0 - k) + 6.0) * long;
+                g.line(s.0 + a.cos() * r0, s.1 + a.sin() * r0, s.0 + a.cos() * r1, s.1 + a.sin() * r1, (3.2 * (1.0 - k) + 0.6) * long, WHITE);
             }
+            let (dx, dy) = ((a0 + 0.8).cos(), (a0 + 0.8).sin());
+            g.line(s.0 - dx * 22.0 * (1.0 - k * 0.5), s.1 - dy * 22.0 * (1.0 - k * 0.5), s.0 + dx * 22.0 * (1.0 - k * 0.5), s.1 + dy * 22.0 * (1.0 - k * 0.5), 2.0 * (1.0 - k), ha(0xfff4e0, 0.9));
         }
         for q in &self.parts {
             let mut c = q.c;
             c.a = (q.l / q.ml).clamp(0.0, 1.0) * if q.ml > 5.0 { 0.5 } else { 1.0 };
             g.circ(q.x, q.y, q.s * 0.6, c);
         }
+        self.weather(&g, cam);
         self.draw_fg(&mut g);
 
         // ---- composition à l'écran avec l'éclairage ----

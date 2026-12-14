@@ -1,7 +1,7 @@
 // Petite API de dessin façon canvas 2D au-dessus de macroquad : chemins (lignes, courbes, arcs),
 // pile de transformations, et un mode « flash blanc » pour les coups reçus.
 use macroquad::prelude::*;
-use std::f32::consts::TAU;
+use std::f32::consts::{PI, TAU};
 
 pub fn hx(c: u32) -> Color {
     Color::from_rgba((c >> 16) as u8, ((c >> 8) & 255) as u8, (c & 255) as u8, 255)
@@ -175,6 +175,27 @@ impl G {
     }
     pub fn ring(&self, x: f32, y: f32, r: f32, w: f32, c: Color) {
         self.stroke(&Path::new().arc(x, y, r, 0.0, TAU), w, c);
+    }
+    /// croissant de lame : épais au milieu, effilé aux pointes, la queue s'efface (dégradé par sommet)
+    pub fn crescent(&self, cx: f32, cy: f32, r: f32, thick: f32, a0: f32, a1: f32, c: Color, tail: f32) {
+        let n = 24;
+        let mut vs: Vec<Vertex> = Vec::with_capacity((n + 1) * 2);
+        let mut idx: Vec<u16> = Vec::with_capacity(n * 6);
+        for i in 0..=n {
+            let t = i as f32 / n as f32;
+            let a = a0 + (a1 - a0) * t;
+            let w = thick * (PI * t).sin().powf(0.6) * (0.35 + 0.65 * t);
+            let (o, inn) = (self.tp(cx + a.cos() * (r + w * 0.35), cy + a.sin() * (r + w * 0.35)), self.tp(cx + a.cos() * (r - w * 0.65), cy + a.sin() * (r - w * 0.65)));
+            let mut col = self.c(c);
+            col.a *= t.powf(tail);
+            vs.push(Vertex::new(o.x, o.y, 0.0, 0.0, 0.0, col));
+            vs.push(Vertex::new(inn.x, inn.y, 0.0, 0.0, 0.0, col));
+            if i > 0 {
+                let b = (i * 2) as u16;
+                idx.extend_from_slice(&[b - 2, b - 1, b, b - 1, b + 1, b]);
+            }
+        }
+        draw_mesh(&Mesh { vertices: vs, indices: idx, texture: None });
     }
     /// bande entre deux arcs concentriques (traînées de lame)
     pub fn band(&self, cx: f32, r0: f32, x1: f32, r1: f32, a0: f32, a1: f32, c: Color) {

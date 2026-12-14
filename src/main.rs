@@ -1795,7 +1795,8 @@ async fn main() {
     g.fade = 0.0;
     g.open(Menu::Title);
     loop {
-        let dt = get_frame_time().min(0.05);
+        let mut dt = get_frame_time().min(0.05);
+        if option_env!("VEILLE_DEBUG").is_some() && is_key_down(KeyCode::T) { dt *= 0.04; }
         g.fps = g.fps * 0.95 + (1.0 / get_frame_time().max(0.001)) * 0.05;
         g.layout();
         g.input();
