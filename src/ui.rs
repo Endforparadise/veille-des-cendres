@@ -173,6 +173,18 @@ impl Game {
         self.enter(j);
     }
 
+    /// code secret : 5 taps rapides dans le vide sur l'écran titre débloquent le mode dieu
+    fn secret_tap(&mut self) {
+        if self.menu != Menu::Title || self.god_ok { return; }
+        let now = get_time() as f32;
+        self.secret = if now - self.secret.1 < 0.8 { (self.secret.0 + 1, now) } else { (1, now) };
+        if self.secret.0 >= 5 {
+            self.god_ok = true;
+            self.sfx(Sx::Pick);
+            self.save();
+        }
+    }
+
     fn act(&mut self, a: Act) {
         match a {
             Act::Continue => {
@@ -238,7 +250,10 @@ impl Game {
         if let Some(h) = hover { if mouse_delta_position() != Vec2::ZERO { self.sel = h; } }
         if let Some(p) = tap {
             if let Some(h) = bs.iter().position(|(r, _, on)| *on && r.contains(p)) { self.sel = h; let a = bs[h].1; self.act(a); return; }
+            self.secret_tap();
+            return;
         }
+        if !self.touch && is_mouse_button_pressed(MouseButton::Left) && hover.is_none() { self.secret_tap(); }
         if is_mouse_button_pressed(MouseButton::Left) {
             if let Some(h) = hover { let a = bs[h].1; self.act(a); return; }
         }
@@ -285,7 +300,7 @@ impl Game {
                 if self.has(F_START) { b.push(("Continuer".to_string(), Act::Continue, true)); }
                 b.push(("Nouvelle partie".to_string(), Act::NewGame, true));
                 b.push((format!("Son : {}", if self.sound { "activé" } else { "coupé" }), Act::Sound, true));
-                b.push((format!("Mode dieu : {}", if self.god { "activé" } else { "coupé" }), Act::God, true));
+                if self.god_ok { b.push((format!("Mode dieu : {}", if self.god { "activé" } else { "coupé" }), Act::God, true)); }
                 let lead = if self.has(F_START) {
                     let n = (self.meta.flags & (F_B1 | F_B2 | F_B3)).count_ones();
                     format!("{} · {} boss vaincu{} sur 3 · {} Lueur.", CLASSES[self.meta.cls].name, n, if n > 1 { "s" } else { "" }, self.meta.lueur)

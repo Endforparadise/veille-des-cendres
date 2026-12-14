@@ -270,7 +270,7 @@ struct Game {
     // affichage
     vw: f32, vh: f32, zm: f32, rt: Option<RenderTarget>, lrt: Option<RenderTarget>, mat: Material, mat2: Material, rs: f32, sans: Font, serif: Font,
     ui_s: f32, sw: f32, touch: bool, stick_id: Option<u64>, stick_o: Vec2, btn_id: [Option<u64>; 4],
-    sel: usize, sound: bool, acc: f32, fps: f32, god: bool,
+    sel: usize, sound: bool, acc: f32, fps: f32, god: bool, god_ok: bool, secret: (i32, f32),
 }
 
 impl Game {
@@ -293,7 +293,7 @@ impl Game {
         let sh = m.shade.unwrap_or((usize::MAX, 0.0, 0.0, 0));
         let vals = [
             SAVE_V, m.flags as i32, m.lueur, m.up_hp, m.up_dmg, m.cls as i32, m.camp as i32, m.seen as i32,
-            if m.shade.is_some() { sh.0 as i32 } else { -1 }, sh.1 as i32, sh.2 as i32, sh.3, self.sound as i32, self.god as i32,
+            if m.shade.is_some() { sh.0 as i32 } else { -1 }, sh.1 as i32, sh.2 as i32, sh.3, self.sound as i32, self.god as i32, self.god_ok as i32,
         ];
         for (i, v) in vals.iter().enumerate() { js::save(i as i32, *v); }
     }
@@ -301,6 +301,7 @@ impl Game {
         let g = |i| js::load(i);
         if g(12) >= 0 { self.sound = g(12) != 0; }
         self.god = g(13) == 1;
+        self.god_ok = g(14) == 1 || self.god;
         if g(0) != SAVE_V { return; }
         let sr = g(8);
         self.meta = Meta {
