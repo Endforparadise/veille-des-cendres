@@ -15,8 +15,7 @@ void main() {
     uv = texcoord;
 }
 "#;
-// Obscurité éclaircie par chaque lumière, halo du héros, braises au sol pendant un combat de boss,
-// vignette rouge quand on est blessé.
+// Passe 1 (basse résolution) : carte de lumière. r = part d'obscurité, g = halo du héros.
 const FS: &str = r#"#version 100
 precision mediump float;
 varying mediump vec2 uv;
@@ -26,42 +25,80 @@ uniform float nl;
 uniform float dark;
 uniform vec2 view;
 uniform vec4 glow;
-uniform vec3 gcol;
-uniform float vig;
-uniform float bossg;
 uniform float fy;
 void main() {
-    vec3 c = texture2D(Texture, uv).rgb;
     vec2 p = vec2(uv.x, mix(uv.y, 1.0 - uv.y, fy)) * view;
     float keep = 1.0;
     for (int i = 0; i < 40; i++) {
         if (float(i) >= nl) break;
         vec4 L = lights[i];
         float f = clamp(1.0 - length(p - L.xy) / L.z, 0.0, 1.0) * L.w;
-        keep *= 1.0 - f;
+        keep *= 1.0 - f * f * (3.0 - 2.0 * f);
     }
-    c = mix(c, vec3(0.0196, 0.0157, 0.039), dark * keep);
     float gd = clamp(1.0 - length(p - glow.xy) / glow.z, 0.0, 1.0);
-    c += gcol * 0.12 * gd;
-    c += vec3(0.878, 0.325, 0.239) * 0.10 * bossg * clamp(1.0 - (view.y - p.y) / (view.y * 0.29), 0.0, 1.0);
+    gl_FragColor = vec4(dark * keep, gd, 0.0, 1.0);
+}
+"#;
+// Passe 2 (pleine résolution) : scène + carte de lumière lissée, braises, vignette, léger étalonnage.
+const FS2: &str = r#"#version 100
+precision mediump float;
+varying mediump vec2 uv;
+uniform sampler2D Texture;
+uniform sampler2D lmap;
+uniform vec2 view;
+uniform vec3 gcol;
+uniform vec3 shadow;
+uniform float vig;
+uniform float bossg;
+uniform float fy;
+void main() {
+    vec3 c = texture2D(Texture, uv).rgb;
+    vec4 L = texture2D(lmap, uv);
+    vec2 p = vec2(uv.x, mix(uv.y, 1.0 - uv.y, fy)) * view;
+    c = mix(c, shadow, L.r);
+    c += gcol * 0.14 * L.g * L.g;
+    c += vec3(0.95, 0.4, 0.2) * 0.12 * bossg * clamp(1.0 - (view.y - p.y) / (view.y * 0.29), 0.0, 1.0);
     vec2 q = (p / view - 0.5) * vec2(view.x / view.y, 1.0);
+    float v = smoothstep(0.35, 1.0, length(q));
+    c *= 1.0 - v * 0.35;
     c = mix(c, vec3(0.878, 0.325, 0.239), vig * smoothstep(0.3, 0.95, length(q)));
+    float l = dot(c, vec3(0.299, 0.587, 0.114));
+    c = mix(vec3(l), c, 1.15);
+    c = c * c * (3.0 - 2.0 * c) * 0.35 + c * 0.65;
     gl_FragColor = vec4(c, 1.0);
 }
 "#;
 
 pub const FLIP: f32 = 0.0;
+/// résolution du cache de tuiles (pixels par unité)
+const CS: f32 = 2.0;
 pub const LFLIP: bool = false;
 
 /// palette d'un biome : ciel haut, ciel bas, lointain, proche, obscurité, pierre, joint, pierre claire, arête, accent
-struct Pal { top: u32, bot: u32, far: u32, mid: u32, dark: f32, st: u32, mo: u32, li: u32, cap: u32, acc: u32 }
+struct Pal { top: u32, bot: u32, far: u32, mid: u32, dark: f32, st: u32, mo: u32, li: u32, cap: u32, acc: u32, shade: u32 }
 const PALS: [Pal; 5] = [
-    Pal { top: 0x0e0c12, bot: 0x1b1722, far: 0x221d2b, mid: 0x15121b, dark: 0.6, st: 0x2c2733, mo: 0x18151d, li: 0x3e3747, cap: 0x4c4456, acc: 0x3d5236 },
-    Pal { top: 0x070b1a, bot: 0x1a2442, far: 0x131b30, mid: 0x0b1020, dark: 0.42, st: 0x353843, mo: 0x1d1f27, li: 0x4b4f5c, cap: 0x5d6272, acc: 0x8a93a8 },
-    Pal { top: 0x070a09, bot: 0x101614, far: 0x161e1c, mid: 0x0b100f, dark: 0.8, st: 0x262b2c, mo: 0x131617, li: 0x363d3d, cap: 0x434b49, acc: 0x3a4f3e },
-    Pal { top: 0x0e0b09, bot: 0x1d1712, far: 0x261d17, mid: 0x15100c, dark: 0.66, st: 0x322a24, mo: 0x1b1612, li: 0x463a30, cap: 0x56483c, acc: 0x6a5032 },
-    Pal { top: 0x10080f, bot: 0x24101d, far: 0x2c1626, mid: 0x190b15, dark: 0.58, st: 0x3a2f3b, mo: 0x211922, li: 0x54455a, cap: 0x655468, acc: 0xd8b040 },
+    Pal { top: 0x101a28, bot: 0x2c3c50, far: 0x1e2c3c, mid: 0x111a26, dark: 0.5, st: 0x4c5664, mo: 0x161c25, li: 0x6e7a88, cap: 0x7f8c70, acc: 0x6a9a4e, shade: 0x060a14 },
+    Pal { top: 0x0a1230, bot: 0x3a5682, far: 0x1c2c4e, mid: 0x0f1932, dark: 0.34, st: 0x4c5672, mo: 0x1a2034, li: 0x707c9a, cap: 0x93a0bc, acc: 0xb4c4e0, shade: 0x050a1c },
+    Pal { top: 0x061210, bot: 0x1d4034, far: 0x15302a, mid: 0x0b1c17, dark: 0.58, st: 0x3c4c45, mo: 0x111a17, li: 0x58695f, cap: 0x6e8272, acc: 0x72d890, shade: 0x030a08 },
+    Pal { top: 0x2a1410, bot: 0x74361f, far: 0x4c2418, mid: 0x2a130d, dark: 0.44, st: 0x5c4238, mo: 0x211612, li: 0x806050, cap: 0x9e7c5c, acc: 0xe8943c, shade: 0x120604 },
+    Pal { top: 0x1c0c26, bot: 0x4e1e4c, far: 0x3a1a3e, mid: 0x1e0d24, dark: 0.42, st: 0x5c4c66, mo: 0x20182a, li: 0x7e6c8e, cap: 0x8e7c9c, acc: 0xe6b444, shade: 0x0a0412 },
 ];
+
+/// pierre taillée irrégulière : face, biseau éclairé en haut, ombre en bas
+fn stone(g: &G, x: f32, y: f32, w: f32, h: f32, c: u32, r: &mut Sd) {
+    let j = |r: &mut Sd| (r.f() - 0.5) * 2.2;
+    let (a, b, cc, d) = ((x + j(r), y + j(r)), (x + w + j(r), y + j(r)), (x + w + j(r), y + h + j(r)), (x + j(r), y + h + j(r)));
+    g.fill(&Path::new().m(a.0, a.1).l(b.0, b.1).l(cc.0, cc.1).l(d.0, d.1), hx(c));
+    let hi = mix(c, 0xffffff, 0.16);
+    let lo = mix(c, 0x000000, 0.38);
+    g.fill(&Path::new().m(a.0, a.1).l(b.0, b.1).l(b.0 - 2.0, b.1 + 3.0).l(a.0 + 2.0, a.1 + 3.0), hx(hi));
+    g.fill(&Path::new().m(d.0, d.1).l(cc.0, cc.1).l(cc.0 - 2.0, cc.1 - 3.0).l(d.0 + 2.0, d.1 - 3.0), hx(lo));
+    g.fill(&Path::new().m(b.0, b.1).l(cc.0, cc.1).l(cc.0 - 2.5, cc.1 - 3.0).l(b.0 - 2.5, b.1 + 3.0), hx(mix(c, 0x000000, 0.22)));
+    if r.f() < 0.25 {
+        let (px, py) = (x + 4.0 + r.f() * (w - 10.0), y + 4.0 + r.f() * (h - 8.0));
+        g.stroke(&Path::new().m(px, py).l(px + 3.0 + r.f() * 4.0, py + 2.0 + r.f() * 3.0).l(px + 2.0 + r.f() * 6.0, py + 6.0), 0.9, hx(lo));
+    }
+}
 
 pub struct Sd(pub i64);
 impl Sd {
@@ -111,6 +148,20 @@ pub fn make_bg(i: usize) -> Bg {
     Bg { far, mid, stars, rays, fg }
 }
 
+/// dessine un personnage avec ombre au sol, contour sombre et liseré de lumière (style « cel » pro)
+pub fn fancy(g: &mut G, x: f32, y: f32, sx: f32, sy: f32, w: f32, rim: Color, draw: &mut dyn FnMut(&mut G)) {
+    g.ell(x, y - 1.0, w * 0.55, 3.5, 0.0, Color::new(0.0, 0.0, 0.0, 0.35));
+    let o = 1.5;
+    g.solid = Some(Color::new(0.02, 0.015, 0.04, 1.0));
+    for (dx, dy) in [(-o, 0.0), (o, 0.0), (0.0, -o), (0.0, o)] {
+        g.save(); g.tr(x + dx, y + dy); g.scl(sx, sy); draw(g); g.restore();
+    }
+    g.solid = Some(rim);
+    g.save(); g.tr(x - 0.9, y - 1.1); g.scl(sx, sy); draw(g); g.restore();
+    g.solid = None;
+    g.save(); g.tr(x, y); g.scl(sx, sy); draw(g); g.restore();
+}
+
 fn mix(a: u32, b: u32, t: f32) -> u32 {
     let ch = |s: u32| -> f32 { ((a >> s) & 255) as f32 * (1.0 - t) + ((b >> s) & 255) as f32 * t };
     ((ch(16) as u32) << 16) | ((ch(8) as u32) << 8) | ch(0) as u32
@@ -129,11 +180,24 @@ impl Game {
                     UniformDesc::new("dark", UniformType::Float1),
                     UniformDesc::new("view", UniformType::Float2),
                     UniformDesc::new("glow", UniformType::Float4),
+                    UniformDesc::new("fy", UniformType::Float1),
+                ],
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let mat2 = load_material(
+            ShaderSource::Glsl { vertex: VS, fragment: FS2 },
+            MaterialParams {
+                uniforms: vec![
+                    UniformDesc::new("view", UniformType::Float2),
                     UniformDesc::new("gcol", UniformType::Float3),
+                    UniformDesc::new("shadow", UniformType::Float3),
                     UniformDesc::new("vig", UniformType::Float1),
                     UniformDesc::new("bossg", UniformType::Float1),
                     UniformDesc::new("fy", UniformType::Float1),
                 ],
+                textures: vec!["lmap".to_string()],
                 ..Default::default()
             },
         )
@@ -146,7 +210,7 @@ impl Game {
             lock: false, menu: Menu::None, pending: None, time: 0.0, freeze: 0.0, shake: 0.0, fade: 0.0,
             toast: (0.0, String::new()), title: (0.0, String::new()), flash: 0.0, red_f: 0.0, bars: 0.0, lu_p: 0.0, dim: 0.0,
             m_break: None, cam: Vec2::ZERO, keys: Keys::default(), press: Keys::default(), stick: None, uid: 0, biome: 99,
-            vw: 600.0, vh: 375.0, zm: 1.45, rt: None, lrt: None, mat, sans, serif, ui_s: 1.0, sw: 960.0, touch: false,
+            vw: 600.0, vh: 375.0, zm: 1.45, rt: None, lrt: None, mat, mat2, rs: 1.0, sans, serif, ui_s: 1.0, sw: 960.0, touch: false,
             stick_id: None, stick_o: Vec2::ZERO, btn_id: [None; 4], sel: 0, sound: true, acc: 0.0, fps: 60.0, god: false,
         };
         g.layout();
@@ -155,19 +219,22 @@ impl Game {
 
     pub fn layout(&mut self) {
         let (w, h) = (screen_width().max(1.0), screen_height().max(1.0));
-        let vh = if h < 560.0 { 375.0 } else { 435.0 };
+        let vh = if h < 560.0 { 330.0 } else { 370.0 };
         let vw = (vh * w / h).round().clamp(300.0, 1088.0);
         self.zm = VH / vh;
         self.ui_s = h / VH;
         self.sw = w / self.ui_s;
-        if self.rt.is_none() || vw != self.vw || vh != self.vh {
-            let rt = render_target(vw as u32, vh as u32);
-            rt.texture.set_filter(FilterMode::Nearest);
+        // rendu net : la scène est dessinée à la résolution réelle de l'écran (plafonnée)
+        let rs = ((h * screen_dpi_scale()).min(1100.0) / vh).max(1.0);
+        if self.rt.is_none() || vw != self.vw || vh != self.vh || (rs - self.rs).abs() > 0.01 {
+            let rt = render_target((vw * rs) as u32, (vh * rs) as u32);
+            rt.texture.set_filter(FilterMode::Linear);
             self.rt = Some(rt);
-            let lrt = render_target(vw as u32, vh as u32);
-            lrt.texture.set_filter(FilterMode::Nearest);
+            let lrt = render_target((vw / 2.0) as u32, (vh / 2.0) as u32);
+            lrt.texture.set_filter(FilterMode::Linear);
             self.lrt = Some(lrt);
         }
+        self.rs = rs;
         self.vw = vw;
         self.vh = vh;
     }
@@ -175,8 +242,9 @@ impl Game {
     fn build_cache(&mut self, i: usize) {
         let rm = &self.rooms[i];
         let (w, h) = (rm.w as f32 * T, rm.h as f32 * T);
-        let rt = render_target(w as u32, h as u32);
-        rt.texture.set_filter(FilterMode::Nearest);
+        let cs = CS;
+        let rt = render_target((w * cs) as u32, (h * cs) as u32);
+        rt.texture.set_filter(FilterMode::Linear);
         set_camera(&Camera2D { zoom: vec2(2.0 / w, 2.0 / h), target: vec2(w / 2.0, h / 2.0), render_target: Some(rt.clone()), ..Default::default() });
         clear_background(Color::new(0.0, 0.0, 0.0, 0.0));
         let g = G::new();
@@ -192,55 +260,61 @@ impl Game {
                 let (px, py) = (x as f32 * T, y as f32 * T);
                 if ch == b'#' {
                     let exposed = (-1..=1).any(|dy| (-1..=1).any(|dx| !s(x + dx, y + dy)));
-                    let dim = if exposed { 0.0 } else { 0.35 };
-                    g.rect(px, py, T, T, hx(mix(pl.mo, 0x000000, dim)));
-                    // appareil de briques en quinconce : 2 rangs par tuile
-                    for k in 0..2 {
-                        let y0 = py + k as f32 * 16.0;
-                        let off = if (y * 2 + k) % 2 == 0 { 0.0 } else { 16.0 };
-                        let mut bx = px - off;
-                        while bx < px + T {
-                            let a = bx.max(px) + 1.0;
-                            let b = (bx + 32.0).min(px + T) - 1.0;
-                            let v = rnd.f();
-                            let c = mix(mix(pl.st, pl.li, v * 0.35), 0x000000, dim);
-                            if b > a {
-                                g.rect(a, y0 + 2.0, b - a, 13.0, hx(c));
-                                g.rect(a, y0 + 2.0, b - a, 1.0, hx(mix(c, 0xffffff, 0.06)));
+                    if !exposed {
+                        // masse profonde : sombre, quelques blocs devinés
+                        g.rect(px, py, T, T, hx(mix(pl.mo, 0x000000, 0.45)));
+                        if rnd.f() < 0.35 { stone(&g, px + 3.0, py + 3.0, T - 6.0, T - 6.0, mix(pl.mo, pl.st, 0.25), &mut rnd); }
+                    } else {
+                        g.rect(px, py, T, T, hx(pl.mo));
+                        for k in 0..2 {
+                            let y0 = py + k as f32 * 16.0;
+                            let off = if (y * 2 + k) % 2 == 0 { 0.0 } else { 16.0 };
+                            let mut bx = px - off;
+                            while bx < px + T {
+                                let a = bx.max(px) + 1.0;
+                                let b = (bx + 32.0).min(px + T) - 1.0;
+                                if b - a > 3.0 {
+                                    let v = rnd.f();
+                                    stone(&g, a, y0 + 1.0, b - a, 14.0, mix(pl.st, pl.li, v * 0.4), &mut rnd);
+                                }
+                                bx += 32.0;
                             }
-                            if rnd.f() < 0.08 { g.rect(bx.max(px) + 4.0 + rnd.f() * 8.0, y0 + 6.0, 4.0, 3.0, hx(mix(c, 0x000000, 0.25))); }
-                            bx += 32.0;
                         }
                     }
-                    if !s(x - 1, y) { g.rect(px, py, 2.0, T, hx(pl.li)); }
-                    if !s(x + 1, y) { g.rect(px + T - 2.0, py, 2.0, T, hx(mix(pl.mo, 0x000000, 0.4))); }
+                    if !s(x - 1, y) { g.rect(px, py, 3.0, T, ha(pl.li, 0.7)); }
+                    if !s(x + 1, y) { g.rect(px + T - 3.0, py, 3.0, T, hx(mix(pl.mo, 0x000000, 0.4))); }
                     if !s(x, y + 1) && at(x, y + 1) != b'C' {
-                        g.rect(px, py + T - 3.0, T, 3.0, hx(mix(pl.mo, 0x000000, 0.5)));
-                        if rnd.f() < 0.22 && y < rh - 1 {
+                        g.rect(px, py + T - 4.0, T, 4.0, hx(mix(pl.mo, 0x000000, 0.5)));
+                        // racines, lierre ou chaînes qui pendent
+                        if rnd.f() < 0.3 && y < rh - 1 {
                             let d = rnd.f();
-                            if bio == 2 || bio == 0 {
-                                g.stroke(&Path::new().m(px + T / 2.0, py + T).q(px + T / 2.0 + 7.0, py + T + 14.0, px + T / 2.0 - 2.0, py + T + 18.0 + d * 26.0), 1.6, hx(pl.acc));
+                            let ox = px + 6.0 + rnd.f() * 20.0;
+                            if bio == 1 || bio == 4 {
+                                for k in 0..(3 + (d * 5.0) as i32) { g.ell(ox, py + T + 3.0 + k as f32 * 6.0, 1.6, 2.8, 0.0, hx(0x55525e)); }
                             } else {
-                                for k in 0..(3 + (d * 4.0) as i32) { g.rect(px + T / 2.0 - 1.0, py + T + k as f32 * 5.0, 2.0, 3.0, hx(0x4a4650)); }
+                                let len = 16.0 + d * 34.0;
+                                g.stroke(&Path::new().m(ox, py + T).q(ox + 8.0, py + T + len * 0.5, ox - 2.0, py + T + len), 2.0, hx(mix(pl.acc, 0x000000, 0.35)));
+                                for k in 0..3 { let t = 0.3 + k as f32 * 0.25; g.ell(ox + 3.0 - k as f32 * 2.0, py + T + len * t, 3.0, 1.6, 0.6, hx(pl.acc)); }
                             }
                         }
                     }
                     if !s(x, y - 1) {
-                        g.rect(px, py, T, 4.0, hx(pl.cap));
-                        g.rect(px, py + 4.0, T, 2.0, hx(mix(pl.cap, 0x000000, 0.35)));
+                        // arête : dalle claire + végétation / neige / dorures
+                        g.rect(px, py, T, 5.0, hx(pl.cap));
+                        g.rect(px, py, T, 1.5, hx(mix(pl.cap, 0xffffff, 0.3)));
+                        g.rect(px, py + 5.0, T, 2.0, hx(mix(pl.cap, 0x000000, 0.45)));
                         if bio == 1 {
-                            // neige sur l'arête des remparts
-                            g.rect(px, py - 2.0, T, 2.0, hx(0xb8c4d8));
-                            for _ in 0..2 { let a = rnd.f(); g.rect(px + a * 28.0, py - 3.0, 4.0, 1.0, hx(0xd8e0ec)); }
+                            g.fill(&Path::new().m(px - 1.0, py + 1.0).q(px + 8.0, py - 4.0, px + 16.0, py - 2.0).q(px + 24.0, py - 5.0, px + T + 1.0, py + 1.0), hx(0xd6e0f0));
                         } else if bio == 4 {
-                            g.rect(px, py + 1.0, T, 1.0, hx(0xd8b040));
+                            g.rect(px, py + 2.0, T, 1.2, hx(0xe6b444));
                         } else {
-                            for _ in 0..3 { let a = rnd.f(); g.rect(px + a * T, py - 1.0, 2.0, 2.0, hx(pl.acc)); }
-                            if rnd.f() < 0.3 {
-                                let (a, b) = (rnd.f(), rnd.f());
-                                g.rect(px + a * 24.0, py - 3.0, 2.0, 3.0, hx(pl.acc));
-                                g.rect(px + b * 24.0, py - 4.0, 2.0, 4.0, hx(pl.acc));
+                            for _ in 0..5 {
+                                let gx = px + rnd.f() * T;
+                                let hgt = 4.0 + rnd.f() * 8.0;
+                                let lean = (rnd.f() - 0.5) * 6.0;
+                                g.stroke(&Path::new().m(gx, py + 1.0).q(gx + lean * 0.3, py - hgt * 0.6, gx + lean, py - hgt), 1.4, hx(if rnd.f() < 0.5 { pl.acc } else { mix(pl.acc, 0x000000, 0.3) }));
                             }
+                            if rnd.f() < 0.12 { let fx = px + rnd.f() * 26.0; g.circ(fx, py - 6.0, 1.8, hx(if bio == 3 { 0xf0c060 } else { 0xd8e0a0 })); }
                         }
                     }
                 } else if ch == b'L' {
@@ -445,7 +519,8 @@ impl Game {
             }
         }
         let f0 = 0.45 * self.vh;
-        grad_rect(0.0, f0, self.vw, self.vh - f0, Color::new(0.59, 0.63, 0.75, 0.0), Color::new(0.59, 0.63, 0.75, if bio == 1 { 0.1 } else { 0.06 }));
+        let fc = hx(mix(pl.bot, 0xffffff, 0.12));
+        grad_rect(0.0, f0, self.vw, self.vh - f0, Color::new(fc.r, fc.g, fc.b, 0.0), Color::new(fc.r, fc.g, fc.b, 0.32));
     }
 
     fn draw_fg(&self, g: &mut G) {
@@ -483,6 +558,8 @@ impl Game {
 
     pub fn flame(&self, g: &G, x: f32, y: f32, s: f32, ph: f32) {
         let t = self.time;
+        let fl = 1.0 + (t * 9.0 + ph).sin() * 0.06;
+        for (r, a) in [(46.0, 0.05), (30.0, 0.07), (18.0, 0.1)] { g.circ(x, y - 8.0 * s, r * s * fl, ha(0xff8a3a, a)); }
         let f1 = (t * 11.0 + ph).sin() * 2.0 * s;
         let f2 = (t * 15.0 + ph * 2.0).sin() * 1.5 * s;
         g.fill(&Path::new().m(x - 7.0 * s, y).q(x - 8.0 * s, y - 10.0 * s, x + f1, y - 22.0 * s).q(x + 8.0 * s, y - 10.0 * s, x + 7.0 * s, y), hx(0xe0533d));
@@ -672,31 +749,38 @@ impl Game {
         let sq = e.sq.max(0.0) / 0.14;
         if e.t == Ek::Boss {
             let (sty, k): (&Sty, f32) = match e.bk { 0 => (&FALLEN, 1.85), 1 => (&BOSS, 2.3), _ => (&KING, 2.45) };
-            g.save();
-            g.tr(cx, by + 2.0);
-            g.scl(e.face * (1.0 + sq * 0.08), 1.0 - sq * 0.06);
+            let q = pose_boss(e, t);
             g.white = e.fl > 0.0;
-            puppet(g, &pose_boss(e, t), sty, k, t);
+            fancy(g, cx, by + 2.0, e.face * (1.0 + sq * 0.08), 1.0 - sq * 0.06, e.b.w, ha(0xff9a70, 0.9), &mut |g| puppet(g, &q, sty, k, t));
             g.white = false;
-            g.restore();
-            if matches!(e.st, St::Tele | St::Crouch | St::Wind | St::Summon) { g.circ(cx, e.b.cy(), e.b.w * 0.7 + (t * 30.0).sin() * 4.0, ha(0xe0533d, 0.3)); }
+            if matches!(e.st, St::Tele | St::Crouch | St::Wind | St::Summon) {
+                for k in 0..3 { g.circ(cx, e.b.cy(), e.b.w * (0.6 + k as f32 * 0.25) + (t * 30.0).sin() * 4.0, ha(0xe0533d, 0.12)); }
+            }
             return;
         }
         if e.elite { g.ell(cx, by - e.b.h / 2.0, e.b.w * 0.85, e.b.h * 0.8, 0.0, ha(0xe0533d, 0.14 + 0.08 * (e.t2 * 4.0).sin())); }
-        g.save();
-        g.tr(cx, by + 1.0);
         g.white = e.fl > 0.0;
+        let rim = ha(0xffd2a0, 0.75);
         match e.t {
             Ek::Husk => {
-                g.scl(e.dir * (1.0 + sq * 0.2), 1.0 - sq * 0.15);
-                puppet(g, &pose_husk(e, t), &HUSK, if e.elite { 1.15 } else { 1.0 }, t);
+                let q = pose_husk(e, t);
+                let k = if e.elite { 1.15 } else { 1.0 };
+                fancy(g, cx, by + 1.0, e.dir * (1.0 + sq * 0.2), 1.0 - sq * 0.15, e.b.w, rim, &mut |g| puppet(g, &q, &HUSK, k, t));
             }
-            Ek::Crawler => { g.scl(e.dir * (1.0 + sq * 0.25), 1.0 - sq * 0.2); beetle(g, e.t2, e.kb_t > 0.0, e.elite); }
-            Ek::Moth => { let f = e.facing(); g.scl(f * (1.0 + sq * 0.25), 1.0 - sq * 0.2); moth(g, e.t2, e.ag); }
-            _ => { g.scl(e.face * (1.0 + sq * 0.25), 1.0 - sq * 0.2); pod(g, e.t2, e.ch, e.rec, e.elite); }
+            Ek::Crawler => {
+                let (t2, kb, el) = (e.t2, e.kb_t > 0.0, e.elite);
+                fancy(g, cx, by + 1.0, e.dir * (1.0 + sq * 0.25), 1.0 - sq * 0.2, e.b.w, rim, &mut |g| beetle(g, t2, kb, el));
+            }
+            Ek::Moth => {
+                let (t2, ag) = (e.t2, e.ag);
+                fancy(g, cx, by + 1.0, e.facing() * (1.0 + sq * 0.25), 1.0 - sq * 0.2, 0.0, rim, &mut |g| moth(g, t2, ag));
+            }
+            _ => {
+                let (t2, ch, rec, el) = (e.t2, e.ch, e.rec, e.elite);
+                fancy(g, cx, by + 1.0, e.face * (1.0 + sq * 0.25), 1.0 - sq * 0.2, e.b.w, rim, &mut |g| pod(g, t2, ch, rec, el));
+            }
         }
         g.white = false;
-        g.restore();
         if e.t == Ek::Husk && e.st == St::Wind { g.circ(cx - e.dir * 4.0, e.b.y - 12.0, 3.0, Color::new(1.0, 0.69, 0.6, 0.5 + 0.5 * (t * 40.0).sin())); }
     }
 
@@ -717,11 +801,9 @@ impl Game {
             g.stroke(&Path::new().arc(4.0, 0.0, 24.0, -1.1, 1.1), 3.0, ha(0xd8e4ff, 0.5 * a + 0.2 * (t * 20.0).sin().abs()));
             g.restore();
         }
-        g.save();
-        g.tr(p.b.cx(), p.b.y + p.b.h + 1.0);
-        g.scl(p.face * (1.0 - sq * 0.4), 1.0 + sq * 0.4);
-        puppet(g, &self.pose_hero(), CLASS_STY[cls], 1.0, t);
-        g.restore();
+        let q = self.pose_hero();
+        let rim = hx(mix(col, 0xffffff, 0.45));
+        fancy(g, p.b.cx(), p.b.y + p.b.h + 1.0, p.face * (1.0 - sq * 0.4), 1.0 + sq * 0.4, if p.b.on_g { p.b.w } else { 0.0 }, rim, &mut |g| puppet(g, &q, CLASS_STY[cls], 1.0, t));
         if let Some(sv) = self.stick {
             if sv.length() > 0.35 && p.atk_t <= 0.0 {
                 g.save();
@@ -1033,17 +1115,24 @@ impl Game {
         self.mat.set_uniform("dark", PALS[bio].dark);
         self.mat.set_uniform("view", vec2(vw, vh));
         self.mat.set_uniform("glow", vec4(self.p.b.cx() - cam.x, self.p.b.cy() - cam.y, 170.0 / self.zm, 0.0));
-        self.mat.set_uniform("gcol", vec3(gcol.r, gcol.g, gcol.b));
-        self.mat.set_uniform("vig", self.red_f.max(low));
-        self.mat.set_uniform("bossg", if self.boss().is_some() { 1.0f32 } else { 0.0f32 });
         self.mat.set_uniform("fy", FLIP);
         let lrt = self.lrt.clone().unwrap();
         set_camera(&Camera2D { zoom: vec2(2.0 / vw, 2.0 / vh), target: vec2(vw / 2.0, vh / 2.0), render_target: Some(lrt.clone()), ..Default::default() });
         gl_use_material(&self.mat);
         draw_texture_ex(&rt.texture, 0.0, 0.0, WHITE, DrawTextureParams { dest_size: Some(vec2(vw, vh)), ..Default::default() });
         gl_use_default_material();
+        let sh = hx(PALS[bio].shade);
+        self.mat2.set_texture("lmap", lrt.texture.clone());
+        self.mat2.set_uniform("view", vec2(vw, vh));
+        self.mat2.set_uniform("gcol", vec3(gcol.r, gcol.g, gcol.b));
+        self.mat2.set_uniform("shadow", vec3(sh.r, sh.g, sh.b));
+        self.mat2.set_uniform("vig", self.red_f.max(low));
+        self.mat2.set_uniform("bossg", if self.boss().is_some() { 1.0f32 } else { 0.0f32 });
+        self.mat2.set_uniform("fy", FLIP);
         set_default_camera();
-        draw_texture_ex(&lrt.texture, 0.0, 0.0, WHITE, DrawTextureParams { dest_size: Some(vec2(screen_width(), screen_height())), flip_y: LFLIP, ..Default::default() });
+        gl_use_material(&self.mat2);
+        draw_texture_ex(&rt.texture, 0.0, 0.0, WHITE, DrawTextureParams { dest_size: Some(vec2(screen_width(), screen_height())), flip_y: LFLIP, ..Default::default() });
+        gl_use_default_material();
         // rais de lumière (après l'obscurité, comme une lueur)
         let sc = screen_height() / vh;
         g.reset();

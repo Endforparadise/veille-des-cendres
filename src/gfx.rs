@@ -68,10 +68,12 @@ pub struct G {
     st: Vec<(Affine2, f32)>,
     pub white: bool,
     pub alpha: f32,
+    /// couleur unie imposée (contours, liseré de lumière)
+    pub solid: Option<Color>,
 }
 impl G {
     pub fn new() -> Self {
-        G { m: Affine2::IDENTITY, st: vec![], white: false, alpha: 1.0 }
+        G { m: Affine2::IDENTITY, st: vec![], white: false, alpha: 1.0, solid: None }
     }
     pub fn reset(&mut self) {
         self.m = Affine2::IDENTITY;
@@ -107,7 +109,7 @@ impl G {
     }
     #[inline]
     pub fn c(&self, c: Color) -> Color {
-        let mut o = if self.white { Color::new(1.0, 1.0, 1.0, c.a) } else { c };
+        let mut o = if let Some(s) = self.solid { Color::new(s.r, s.g, s.b, c.a * s.a) } else if self.white { Color::new(1.0, 1.0, 1.0, c.a) } else { c };
         o.a *= self.alpha;
         o
     }
