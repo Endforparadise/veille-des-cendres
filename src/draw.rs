@@ -63,7 +63,7 @@ void main() {
     c *= 1.0 - v * 0.35;
     c = mix(c, vec3(0.878, 0.325, 0.239), vig * smoothstep(0.3, 0.95, length(q)));
     float l = dot(c, vec3(0.299, 0.587, 0.114));
-    c = mix(vec3(l), c, 1.15);
+    c = mix(vec3(l), c, 0.88);
     c = c * c * (3.0 - 2.0 * c) * 0.35 + c * 0.65;
     gl_FragColor = vec4(c, 1.0);
 }
@@ -94,6 +94,7 @@ fn stone(g: &G, x: f32, y: f32, w: f32, h: f32, c: u32, r: &mut Sd) {
     g.fill(&Path::new().m(a.0, a.1).l(b.0, b.1).l(b.0 - 2.0, b.1 + 3.0).l(a.0 + 2.0, a.1 + 3.0), hx(hi));
     g.fill(&Path::new().m(d.0, d.1).l(cc.0, cc.1).l(cc.0 - 2.0, cc.1 - 3.0).l(d.0 + 2.0, d.1 - 3.0), hx(lo));
     g.fill(&Path::new().m(b.0, b.1).l(cc.0, cc.1).l(cc.0 - 2.5, cc.1 - 3.0).l(b.0 - 2.5, b.1 + 3.0), hx(mix(c, 0x000000, 0.22)));
+    g.stroke(&Path::new().m(a.0, a.1).l(b.0, b.1).l(cc.0, cc.1).l(d.0, d.1).l(a.0, a.1), 1.1, ha(0x05040a, 0.85));
     if r.f() < 0.25 {
         let (px, py) = (x + 4.0 + r.f() * (w - 10.0), y + 4.0 + r.f() * (h - 8.0));
         g.stroke(&Path::new().m(px, py).l(px + 3.0 + r.f() * 4.0, py + 2.0 + r.f() * 3.0).l(px + 2.0 + r.f() * 6.0, py + 6.0), 0.9, hx(lo));
@@ -151,7 +152,7 @@ pub fn make_bg(i: usize) -> Bg {
 /// dessine un personnage avec ombre au sol, contour sombre et liseré de lumière (style « cel » pro)
 pub fn fancy(g: &mut G, x: f32, y: f32, sx: f32, sy: f32, w: f32, rim: Color, draw: &mut dyn FnMut(&mut G)) {
     g.ell(x, y - 1.0, w * 0.55, 3.5, 0.0, Color::new(0.0, 0.0, 0.0, 0.35));
-    let o = 1.3;
+    let o = 1.1;
     g.solid = Some(Color::new(0.02, 0.015, 0.04, 1.0));
     for k in 0..8 {
         let a = k as f32 * PI / 4.0;
@@ -524,6 +525,16 @@ impl Game {
             }
         }
         let f0 = 0.45 * self.vh;
+        // nappes de brume qui dérivent
+        let mist = mix(pl.bot, 0xffffff, 0.18);
+        for i in 0..5 {
+            let span = sw + 900.0;
+            let x = ((i as f32 * 470.0 + t * (8.0 + i as f32 * 3.0) - cx * 0.35).rem_euclid(span)) - 450.0;
+            let y = VH * (0.45 + 0.09 * (i % 3) as f32) + yo * 0.8;
+            for (rx, ry, a) in [(380.0, 90.0, 0.035), (260.0, 60.0, 0.045), (150.0, 36.0, 0.05)] {
+                g.ell(x, y, rx, ry, 0.0, ha(mist, a));
+            }
+        }
         let fc = hx(mix(pl.bot, 0xffffff, 0.12));
         grad_rect(0.0, f0, self.vw, self.vh - f0, Color::new(fc.r, fc.g, fc.b, 0.0), Color::new(fc.r, fc.g, fc.b, 0.32));
     }
@@ -539,7 +550,18 @@ impl Game {
             let (h, w, s) = (f.2, f.3, f.4);
             if x < -w - 40.0 || x > sw + 40.0 { continue; }
             if f.1 {
-                if bio != 2 { continue; }
+                if bio != 2 {
+                    // premier plan : touffes d'herbes et de ronces en ombre chinoise, au bord de l'image
+                    let n = 5 + (s as i32 % 4);
+                    for k in 0..n {
+                        let bx = x + k as f32 * w / n as f32;
+                        let hh = h * (0.9 + ((s + k as f32 * 1.7).sin() * 0.5 + 0.5) * 1.3);
+                        let sway = (self.time * 1.1 + s + k as f32).sin() * 4.0;
+                        let lean = ((s * 3.0 + k as f32).cos()) * hh * 0.35;
+                        g.fill(&Path::new().m(bx - 5.0, VH).q(bx + lean * 0.3, VH - hh * 0.6, bx + lean + sway, VH - hh).q(bx + lean * 0.2 + 3.0, VH - hh * 0.5, bx + 5.0, VH), c);
+                    }
+                    continue;
+                }
                 if bio == 1 {
                     g.rect(x, VH - h * 0.5, w, h * 0.5, c);
                     for k in 0..((w / 18.0) as i32) { if k % 2 == 0 { g.rect(x + k as f32 * 18.0, VH - h * 0.5 - 10.0, 12.0, 10.0, c); } }

@@ -70,7 +70,8 @@ pub struct Sty {
 }
 pub const NONE: u32 = 0;
 
-const LH: Lim = Lim { hip: 13.0, th: 6.5, sh: 6.5, ua: 5.0, fa: 5.0, tor: 9.0, hr: 5.0 };
+// proportions « marionnette » : grosse tête, petit corps, jambes courtes
+const LH: Lim = Lim { hip: 9.5, th: 4.9, sh: 4.9, ua: 4.0, fa: 3.8, tor: 7.0, hr: 7.0 };
 
 /// Chevalier : heaume à plumet, épée et bouclier
 pub const KNIGHT: Sty = Sty {
@@ -110,7 +111,7 @@ pub const MAGE: Sty = Sty {
 };
 /// Berserker : casque à cornes, barbe rousse, marteau de guerre
 pub const BERSERK: Sty = Sty {
-    l: Lim { hip: 13.0, th: 6.5, sh: 6.5, ua: 5.2, fa: 5.2, tor: 9.5, hr: 5.0 },
+    l: Lim { hip: 9.5, th: 4.9, sh: 4.9, ua: 4.3, fa: 4.1, tor: 7.6, hr: 7.0 },
     tw: 8.6, lw: 3.7, aw: 3.4, cape: NONE, cape_l: NONE, skirt: 0x4a2a20, trim: 0x8a3a2a,
     arm_b: 0x8a6a50, arm: 0xb88a6a, leg_b: 0x2a221c, leg: 0x3a2f26, boot: 0x1a1510, body: 0x5a3a2a,
     plate: 0x8a5a3a, belt: 0x8a3a2a, head: Head::Horn, hood: NONE, face: NONE, eye: 0xff7a3a,
@@ -121,7 +122,7 @@ pub const BERSERK: Sty = Sty {
 pub const CLASS_STY: [&Sty; 5] = [&KNIGHT, &ARCHER, &ASSASSIN, &MAGE, &BERSERK];
 
 pub const HUSK: Sty = Sty {
-    l: Lim { hip: 13.0, th: 6.5, sh: 6.5, ua: 5.5, fa: 5.0, tor: 9.0, hr: 4.5 },
+    l: Lim { hip: 10.0, th: 5.1, sh: 5.1, ua: 4.4, fa: 4.0, tor: 7.4, hr: 6.4 },
     tw: 7.0, lw: 3.2, aw: 3.0, cape: NONE, cape_l: NONE, skirt: 0x5a2a24, trim: 0x8a4a30,
     arm_b: 0x34303c, arm: 0x58535f, leg_b: 0x26222c, leg: 0x3a3640, boot: 0x15131a, body: 0x46404e,
     plate: 0x6d6a78, belt: 0x2a2026, head: Head::Helm, hood: NONE, face: NONE, eye: 0xe0533d,
@@ -131,7 +132,7 @@ pub const HUSK: Sty = Sty {
 };
 /// premier boss : le Chevalier Déchu
 pub const FALLEN: Sty = Sty {
-    l: Lim { hip: 13.0, th: 6.5, sh: 6.5, ua: 5.5, fa: 5.5, tor: 9.5, hr: 4.8 },
+    l: Lim { hip: 11.0, th: 5.6, sh: 5.6, ua: 4.8, fa: 4.6, tor: 8.4, hr: 6.2 },
     tw: 7.8, lw: 3.4, aw: 3.2, cape: 0x2a1a20, cape_l: 0x3a2028, skirt: 0x3a1c22, trim: 0xe0533d,
     arm_b: 0x2c2834, arm: 0x4a4458, leg_b: 0x201c26, leg: 0x302a38, boot: 0x120f16, body: 0x3a3440,
     plate: 0x5a5068, belt: 0x2a2026, head: Head::Helm, hood: NONE, face: NONE, eye: 0xe0533d,
@@ -140,7 +141,7 @@ pub const FALLEN: Sty = Sty {
     plume: 0xe0533d, crown: false,
 };
 pub const BOSS: Sty = Sty {
-    l: Lim { hip: 13.0, th: 6.5, sh: 6.5, ua: 5.5, fa: 5.5, tor: 10.0, hr: 5.5 },
+    l: Lim { hip: 11.0, th: 5.6, sh: 5.6, ua: 4.8, fa: 4.6, tor: 8.8, hr: 6.6 },
     tw: 9.0, lw: 4.0, aw: 3.6, cape: 0x1b1824, cape_l: 0x262231, skirt: 0x4a1c1a, trim: 0xe0533d,
     arm_b: 0x2a2535, arm: 0x3d3750, leg_b: 0x1e1a27, leg: 0x2f2a3b, boot: 0x14111a, body: 0x2f2a3b,
     plate: 0x4a4560, belt: 0x5a5470, head: Head::Bell, hood: NONE, face: NONE, eye: 0xe0533d,
@@ -150,7 +151,7 @@ pub const BOSS: Sty = Sty {
 };
 /// boss final : le Roi Cendré
 pub const KING: Sty = Sty {
-    l: Lim { hip: 13.0, th: 6.5, sh: 6.5, ua: 5.5, fa: 5.5, tor: 10.0, hr: 5.5 },
+    l: Lim { hip: 11.0, th: 5.6, sh: 5.6, ua: 4.8, fa: 4.6, tor: 8.8, hr: 6.6 },
     tw: 9.0, lw: 4.0, aw: 3.6, cape: 0x3a1020, cape_l: 0x5a1a30, skirt: 0x5a1a30, trim: 0xd8b040,
     arm_b: 0x3a2a1a, arm: 0x5a4628, leg_b: 0x241a12, leg: 0x3a2a1a, boot: 0x140e0a, body: 0x4a3a20,
     plate: 0x8a7040, belt: 0xd8b040, head: Head::Bell, hood: NONE, face: NONE, eye: 0xff9a3a,
@@ -203,6 +204,16 @@ fn seg(g: &G, p: Vec2, a: f32, l: f32, w: f32, c: u32) -> Vec2 {
     e
 }
 
+/// deux yeux ovales qui brillent, avec un reflet
+fn eyes(g: &G, x0: f32, x1: f32, y: f32, r: f32, c: u32, glow: bool) {
+    let c = if glow { 0xfff0e0 } else { c };
+    for x in [x0, x1] {
+        g.circ(x, y, r * 0.3, ha(c, 0.22));
+        g.ell(x, y, r * 0.13, r * 0.2, 0.0, hx(c));
+        g.circ(x - r * 0.04, y - r * 0.07, r * 0.045, ha(0xffffff, 0.9));
+    }
+}
+
 fn head(g: &G, x: f32, y: f32, s: &Sty, k: f32, q: &Q, time: f32) {
     let r = s.l.hr * k;
     let wv = (time * 8.0).sin() * k * (1.0 + q.flow);
@@ -214,8 +225,7 @@ fn head(g: &G, x: f32, y: f32, s: &Sty, k: f32, q: &Q, time: f32) {
             );
             g.circ(x, y, r, hx(s.hood));
             g.ell(x + r * 0.38, y + r * 0.1, r * 0.58, r * 0.72, 0.0, hx(s.face));
-            g.rect(x + r * 0.08, y - r * 0.25, k * 1.1, k * 1.9, hx(s.eye));
-            g.rect(x + r * 0.62, y - r * 0.25, k * 1.1, k * 1.9, hx(s.eye));
+            eyes(g, x + r * 0.12, x + r * 0.62, y + r * 0.02, r, s.eye, q.glow);
         }
         Head::Helm => {
             if s.plume != NONE {
@@ -223,7 +233,8 @@ fn head(g: &G, x: f32, y: f32, s: &Sty, k: f32, q: &Q, time: f32) {
             }
             g.fill(&Path::new().arc(x, y, r, PI, TAU).l(x + r, y + r * 0.7).l(x - r, y + r * 0.7), hx(s.helm));
             g.rect(x - r, y + r * 0.1, r * 2.0, r * 0.6, hx(s.helm_d));
-            g.rect(x + r * 0.1, y - r * 0.05, r * 0.8, k * 1.2, hx(if q.glow { 0xffb199 } else { s.eye }));
+            g.ell(x + r * 0.5, y + r * 0.08, r * 0.5, r * 0.2, 0.0, hx(0x0a0810));
+            eyes(g, x + r * 0.28, x + r * 0.72, y + r * 0.08, r * 0.8, s.eye, q.glow);
             if s.plume == NONE {
                 g.rect(x - k * 0.6, y - r - k * 2.5, k * 1.4, k * 2.6, hx(if s.trim != NONE { s.trim } else { s.helm }));
             } else {
@@ -239,7 +250,8 @@ fn head(g: &G, x: f32, y: f32, s: &Sty, k: f32, q: &Q, time: f32) {
             if !s.crown {
                 g.rect(x - k * 0.8, y - r * 1.75, k * 1.6, r * 0.5, hx(s.helm_d));
             }
-            g.rect(x - r * 0.1, y - r * 0.15, r * 0.95, k * if q.glow { 1.6 } else { 1.0 }, hx(if q.glow { 0xffd0c0 } else { s.eye }));
+            g.ell(x + r * 0.38, y - r * 0.1, r * 0.6, r * 0.22, 0.0, hx(0x0a0810));
+            eyes(g, x + r * 0.15, x + r * 0.62, y - r * 0.1, r * 0.75, s.eye, q.glow);
             if s.crown {
                 let (by, gold) = (y - r * 1.2, hx(0xd8b040));
                 g.rect(x - r * 0.95, by - r * 0.3, r * 1.9, r * 0.32, gold);
@@ -253,8 +265,7 @@ fn head(g: &G, x: f32, y: f32, s: &Sty, k: f32, q: &Q, time: f32) {
         }
         Head::Hat => {
             g.circ(x, y, r * 0.95, hx(s.face));
-            g.rect(x + r * 0.15, y - r * 0.05, k * 1.3, k * 1.3, hx(s.eye));
-            g.rect(x + r * 0.62, y - r * 0.05, k * 1.3, k * 1.3, hx(s.eye));
+            eyes(g, x + r * 0.18, x + r * 0.62, y + r * 0.05, r, s.eye, q.glow);
             g.fill(&Path::new().m(x - r * 0.95, y - r * 0.55).q(x - r * 0.4, y - r * 2.1, x - r * 1.5 + wv * 0.6, y - r * 3.1 + wv * 0.3).q(x + r * 0.4, y - r * 1.7, x + r * 0.95, y - r * 0.55), hx(s.hood));
             g.rect(x - r * 0.9, y - r * 0.95, r * 1.8, r * 0.38, hx(s.helm_d));
             g.ell(x + r * 0.1, y - r * 0.5, r * 1.9, r * 0.36, 0.0, hx(s.hood));
@@ -271,7 +282,7 @@ fn head(g: &G, x: f32, y: f32, s: &Sty, k: f32, q: &Q, time: f32) {
             g.fill(&Path::new().arc(x, y, r, PI, TAU).l(x + r, y + r * 0.45).l(x - r, y + r * 0.45), hx(s.helm));
             g.rect(x - r, y - r * 0.05, r * 2.0, r * 0.45, hx(s.helm_d));
             g.rect(x + r * 0.3, y - r * 0.15, k * 1.2, r * 0.9, hx(s.helm_d));
-            g.rect(x + r * 0.55, y + r * 0.05, r * 0.4, k * 1.1, hx(if q.glow { 0xffd0a0 } else { s.eye }));
+            eyes(g, x + r * 0.45, x + r * 0.8, y + r * 0.15, r * 0.7, s.eye, q.glow);
         }
     }
 }
