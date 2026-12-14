@@ -33,8 +33,9 @@ impl Path {
         let a = self.cur;
         let c = vec2(cx, cy);
         let b = vec2(x, y);
-        for i in 1..=6 {
-            let t = i as f32 / 6.0;
+        let n = (((c - a).length() + (b - c).length()) / 3.5).clamp(4.0, 18.0) as usize;
+        for i in 1..=n {
+            let t = i as f32 / n as f32;
             let u = 1.0 - t;
             self.p.push(a * u * u + c * 2.0 * u * t + b * t * t);
         }
@@ -42,7 +43,7 @@ impl Path {
         self
     }
     pub fn arc(mut self, cx: f32, cy: f32, r: f32, a0: f32, a1: f32) -> Self {
-        let n = (((a1 - a0).abs() * r / 3.0).ceil() as usize).clamp(4, 24);
+        let n = (((a1 - a0).abs() * r / 2.0).ceil() as usize).clamp(4, 40);
         for i in 0..=n {
             let a = a0 + (a1 - a0) * i as f32 / n as f32;
             self.p.push(vec2(cx + a.cos() * r, cy + a.sin() * r));
@@ -51,7 +52,7 @@ impl Path {
         self
     }
     pub fn ell(mut self, cx: f32, cy: f32, rx: f32, ry: f32, rot: f32, a0: f32, a1: f32) -> Self {
-        let n = ((rx.max(ry) * 1.2) as usize).clamp(8, 26);
+        let n = ((rx.max(ry) * 2.0) as usize).clamp(8, 44);
         let (s, c) = rot.sin_cos();
         for i in 0..=n {
             let a = a0 + (a1 - a0) * i as f32 / n as f32;

@@ -71,7 +71,7 @@ void main() {
 
 pub const FLIP: f32 = 0.0;
 /// résolution du cache de tuiles (pixels par unité)
-const CS: f32 = 2.0;
+const CS: f32 = 3.0;
 pub const LFLIP: bool = false;
 
 /// palette d'un biome : ciel haut, ciel bas, lointain, proche, obscurité, pierre, joint, pierre claire, arête, accent
@@ -151,9 +151,11 @@ pub fn make_bg(i: usize) -> Bg {
 /// dessine un personnage avec ombre au sol, contour sombre et liseré de lumière (style « cel » pro)
 pub fn fancy(g: &mut G, x: f32, y: f32, sx: f32, sy: f32, w: f32, rim: Color, draw: &mut dyn FnMut(&mut G)) {
     g.ell(x, y - 1.0, w * 0.55, 3.5, 0.0, Color::new(0.0, 0.0, 0.0, 0.35));
-    let o = 1.5;
+    let o = 1.3;
     g.solid = Some(Color::new(0.02, 0.015, 0.04, 1.0));
-    for (dx, dy) in [(-o, 0.0), (o, 0.0), (0.0, -o), (0.0, o)] {
+    for k in 0..8 {
+        let a = k as f32 * PI / 4.0;
+        let (dx, dy) = (a.cos() * o, a.sin() * o);
         g.save(); g.tr(x + dx, y + dy); g.scl(sx, sy); draw(g); g.restore();
     }
     g.solid = Some(rim);
@@ -225,7 +227,10 @@ impl Game {
         self.ui_s = h / VH;
         self.sw = w / self.ui_s;
         // rendu net : la scène est dessinée à la résolution réelle de l'écran (plafonnée)
-        let rs = ((h * screen_dpi_scale()).min(1100.0) / vh).max(1.0);
+        // suréchantillonnage ×2 (lissage des bords), borné par la taille max des textures et la charge GPU
+        let out_h = h * screen_dpi_scale();
+        let maxpx: f32 = if self.touch { 4.0e6 } else { 7.0e6 };
+        let rs = (2.0 * out_h / vh).min(4096.0 / vw).min(2048.0 / vh).min((maxpx / (vw * vh)).sqrt()).max(1.0);
         if self.rt.is_none() || vw != self.vw || vh != self.vh || (rs - self.rs).abs() > 0.01 {
             let rt = render_target((vw * rs) as u32, (vh * rs) as u32);
             rt.texture.set_filter(FilterMode::Linear);
@@ -242,7 +247,7 @@ impl Game {
     fn build_cache(&mut self, i: usize) {
         let rm = &self.rooms[i];
         let (w, h) = (rm.w as f32 * T, rm.h as f32 * T);
-        let cs = CS;
+        let cs = CS.min(4096.0 / w).min(4096.0 / h);
         let rt = render_target((w * cs) as u32, (h * cs) as u32);
         rt.texture.set_filter(FilterMode::Linear);
         set_camera(&Camera2D { zoom: vec2(2.0 / w, 2.0 / h), target: vec2(w / 2.0, h / 2.0), render_target: Some(rt.clone()), ..Default::default() });
@@ -372,7 +377,7 @@ impl Game {
         let yo = -(cy * 0.12).min(120.0);
         match bio {
             1 => {
-                for s in &b.stars { g.rect(s.0, s.1 * 0.8, s.2, s.2, ha(0xdfe6f2, 0.3 + 0.3 * (t * 1.3 + s.3).sin())); }
+                for s in &b.stars { g.circ(s.0, s.1 * 0.8, s.2 * 0.6, ha(0xdfe6f2, 0.3 + 0.3 * (t * 1.3 + s.3).sin())); }
                 let (mx, my) = (sw * 0.72 - cx * 0.03, 92.0 + yo * 0.3);
                 g.circ(mx, my, 70.0, ha(0xbfd0e8, 0.06));
                 g.circ(mx, my, 44.0, ha(0xbfd0e8, 0.1));
@@ -1099,7 +1104,7 @@ impl Game {
         for q in &self.parts {
             let mut c = q.c;
             c.a = (q.l / q.ml).clamp(0.0, 1.0) * if q.ml > 5.0 { 0.5 } else { 1.0 };
-            g.rect(q.x - q.s / 2.0, q.y - q.s / 2.0, q.s, q.s, c);
+            g.circ(q.x, q.y, q.s * 0.6, c);
         }
         self.draw_fg(&mut g);
 
