@@ -39,12 +39,36 @@ void main() {
     gl_FragColor = vec4(dark * keep, gd, 0.0, 1.0);
 }
 "#;
+// Passe halo (basse résolution) : on garde les zones très lumineuses de la scène et on les étale
+const FSB: &str = r#"#version 100
+precision mediump float;
+varying mediump vec2 uv;
+uniform sampler2D Texture;
+uniform vec2 rad;
+vec3 hot(vec3 c) {
+    float m = max(c.r, max(c.g, c.b));
+    float sat = (m - min(c.r, min(c.g, c.b))) / max(m, 0.001);
+    return c * smoothstep(0.65, 1.0, m) * (0.25 + 0.75 * sat);
+}
+void main() {
+    vec3 acc = hot(texture2D(Texture, uv).rgb) * 2.0;
+    for (int i = 0; i < 12; i++) {
+        float a = float(i) * 0.5236;
+        vec2 o = vec2(cos(a), sin(a));
+        acc += hot(texture2D(Texture, uv + o * rad).rgb) * 0.8;
+        acc += hot(texture2D(Texture, uv + o * rad * 0.45).rgb) * 1.2;
+    }
+    gl_FragColor = vec4(acc / 26.0, 1.0);
+}
+"#;
 // Passe 2 (pleine résolution) : scène + carte de lumière lissée, braises, vignette, léger étalonnage.
 const FS2: &str = r#"#version 100
 precision mediump float;
 varying mediump vec2 uv;
 uniform sampler2D Texture;
 uniform sampler2D lmap;
+uniform sampler2D bmap;
+uniform float tm;
 uniform vec2 view;
 uniform vec3 gcol;
 uniform vec3 shadow;
@@ -62,8 +86,13 @@ void main() {
     float v = smoothstep(0.35, 1.0, length(q));
     c *= 1.0 - v * 0.35;
     c = mix(c, vec3(0.878, 0.325, 0.239), vig * smoothstep(0.3, 0.95, length(q)));
+    c += texture2D(bmap, uv).rgb * 0.75;
     float l = dot(c, vec3(0.299, 0.587, 0.114));
     c = mix(vec3(l), c, 0.88);
+    // virage peint : ombres froides, lumières chaudes, grain de papier
+    c += vec3(0.025, 0.012, -0.02) * l - vec3(0.0, 0.0, -0.025) * (1.0 - l);
+    float n = fract(sin(dot(floor(uv * view * 3.0) + fract(tm) * 17.0, vec2(12.9898, 78.233))) * 43758.5453);
+    c += (n - 0.5) * 0.03;
     c = c * c * (3.0 - 2.0 * c) * 0.35 + c * 0.65;
     gl_FragColor = vec4(c, 1.0);
 }
@@ -199,10 +228,16 @@ impl Game {
                     UniformDesc::new("vig", UniformType::Float1),
                     UniformDesc::new("bossg", UniformType::Float1),
                     UniformDesc::new("fy", UniformType::Float1),
+                    UniformDesc::new("tm", UniformType::Float1),
                 ],
-                textures: vec!["lmap".to_string()],
+                textures: vec!["lmap".to_string(), "bmap".to_string()],
                 ..Default::default()
             },
+        )
+        .unwrap();
+        let mat3 = load_material(
+            ShaderSource::Glsl { vertex: VS, fragment: FSB },
+            MaterialParams { uniforms: vec![UniformDesc::new("rad", UniformType::Float2)], ..Default::default() },
         )
         .unwrap();
         let mut g = Game {
@@ -213,7 +248,7 @@ impl Game {
             lock: false, menu: Menu::None, pending: None, time: 0.0, freeze: 0.0, shake: 0.0, fade: 0.0,
             toast: (0.0, String::new()), title: (0.0, String::new()), flash: 0.0, red_f: 0.0, bars: 0.0, lu_p: 0.0, dim: 0.0,
             m_break: None, cam: Vec2::ZERO, keys: Keys::default(), press: Keys::default(), stick: None, uid: 0, biome: 99,
-            vw: 600.0, vh: 375.0, zm: 1.45, rt: None, lrt: None, mat, mat2, rs: 1.0, sans, serif, ui_s: 1.0, sw: 960.0, touch: false,
+            vw: 600.0, vh: 375.0, zm: 1.45, rt: None, lrt: None, mat, mat2, mat3, brt: None, rs: 1.0, sans, serif, ui_s: 1.0, sw: 960.0, touch: false,
             stick_id: None, stick_o: Vec2::ZERO, btn_id: [None; 4], sel: 0, sound: true, acc: 0.0, fps: 60.0, god: false, god_ok: false, secret: (0, 0.0),
         };
         g.layout();
@@ -239,6 +274,9 @@ impl Game {
             let lrt = render_target((vw / 2.0) as u32, (vh / 2.0) as u32);
             lrt.texture.set_filter(FilterMode::Linear);
             self.lrt = Some(lrt);
+            let brt = render_target((vw / 2.0) as u32, (vh / 2.0) as u32);
+            brt.texture.set_filter(FilterMode::Linear);
+            self.brt = Some(brt);
         }
         self.rs = rs;
         self.vw = vw;
@@ -1288,7 +1326,15 @@ impl Game {
         gl_use_material(&self.mat);
         draw_texture_ex(&rt.texture, 0.0, 0.0, WHITE, DrawTextureParams { dest_size: Some(vec2(vw, vh)), ..Default::default() });
         gl_use_default_material();
+        let brt = self.brt.clone().unwrap();
+        self.mat3.set_uniform("rad", vec2(0.018 * vh / vw, 0.018));
+        set_camera(&Camera2D { zoom: vec2(2.0 / vw, 2.0 / vh), target: vec2(vw / 2.0, vh / 2.0), render_target: Some(brt.clone()), ..Default::default() });
+        gl_use_material(&self.mat3);
+        draw_texture_ex(&rt.texture, 0.0, 0.0, WHITE, DrawTextureParams { dest_size: Some(vec2(vw, vh)), ..Default::default() });
+        gl_use_default_material();
         let sh = hx(PALS[bio].shade);
+        self.mat2.set_texture("bmap", brt.texture.clone());
+        self.mat2.set_uniform("tm", (self.time * 12.0).floor() / 12.0);
         self.mat2.set_texture("lmap", lrt.texture.clone());
         self.mat2.set_uniform("view", vec2(vw, vh));
         self.mat2.set_uniform("gcol", vec3(gcol.r, gcol.g, gcol.b));

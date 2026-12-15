@@ -268,7 +268,7 @@ struct Game {
     toast: (f32, String), title: (f32, String), flash: f32, red_f: f32, bars: f32, lu_p: f32, dim: f32,
     m_break: Option<(i32, f32)>, cam: Vec2, keys: Keys, press: Keys, stick: Option<Vec2>, uid: u32, biome: usize,
     // affichage
-    vw: f32, vh: f32, zm: f32, rt: Option<RenderTarget>, lrt: Option<RenderTarget>, mat: Material, mat2: Material, rs: f32, sans: Font, serif: Font,
+    vw: f32, vh: f32, zm: f32, rt: Option<RenderTarget>, lrt: Option<RenderTarget>, mat: Material, mat2: Material, mat3: Material, brt: Option<RenderTarget>, rs: f32, sans: Font, serif: Font,
     ui_s: f32, sw: f32, touch: bool, stick_id: Option<u64>, stick_o: Vec2, btn_id: [Option<u64>; 4],
     sel: usize, sound: bool, acc: f32, fps: f32, god: bool, god_ok: bool, secret: (i32, f32),
 }

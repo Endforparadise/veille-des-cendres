@@ -200,8 +200,24 @@ fn v(a: f32, l: f32) -> Vec2 {
 }
 fn seg(g: &G, p: Vec2, a: f32, l: f32, w: f32, c: u32) -> Vec2 {
     let e = p + v(a, l);
-    g.line(p.x, p.y, e.x, e.y, w, hx(c));
+    shaded(g, p, e, w, c);
     e
+}
+/// trait en volume : couleur de base, ombre propre d'un côté, reflet de l'autre (lumière en haut à gauche)
+pub fn shaded(g: &G, p: Vec2, e: Vec2, w: f32, c: u32) {
+    g.line(p.x, p.y, e.x, e.y, w, hx(c));
+    if g.solid.is_some() || w < 1.2 { return; }
+    let d = (e - p).normalize_or_zero();
+    let mut n = vec2(-d.y, d.x);
+    if n.y > 0.0 || (n.y == 0.0 && n.x > 0.0) { n = -n; }
+    let (sh, hi) = (p - n * w * 0.24, e - n * w * 0.24);
+    g.line(sh.x, sh.y, hi.x, hi.y, w * 0.42, hx(mix_c(c, 0x000000, 0.32)));
+    let (a1, b1) = (p + n * w * 0.26, e + n * w * 0.26);
+    g.line(a1.x, a1.y, b1.x, b1.y, w * 0.28, hx(mix_c(c, 0xffffff, 0.3)));
+}
+fn mix_c(a: u32, b: u32, t: f32) -> u32 {
+    let ch = |s: u32| -> f32 { ((a >> s) & 255) as f32 * (1.0 - t) + ((b >> s) & 255) as f32 * t };
+    ((ch(16) as u32) << 16) | ((ch(8) as u32) << 8) | ch(0) as u32
 }
 
 /// deux yeux ovales qui brillent, avec un reflet
@@ -443,7 +459,7 @@ pub fn puppet(g: &mut G, q: &Q, s: &Sty, k: f32, time: f32) {
         );
         g.rect(hxp - (6.0 + fl * 4.0) * k, hy + 5.0 * k, (11.0 + fl * 4.0 + q.lean * 3.0) * k, 1.3 * k, hx(s.trim));
     }
-    g.line(hip.x, hip.y, nk.x, nk.y, s.tw * k, hx(s.body));
+    shaded(g, hip, nk, s.tw * k, s.body);
     g.line(hxp + s.tw * 0.28 * k, hy - k, nk.x + s.tw * 0.28 * k, nk.y + k, s.tw * 0.4 * k, hx(s.plate));
     leg(g, 1, s.leg);
     g.rect(hxp - 3.4 * k, hy - 1.6 * k, 7.0 * k, 1.9 * k, hx(s.belt));
@@ -453,6 +469,12 @@ pub fn puppet(g: &mut G, q: &Q, s: &Sty, k: f32, time: f32) {
     }
     let hc = nk + vec2((ta - q.tilt).sin(), (ta - q.tilt).cos()) * (l.hr + 0.6) * k;
     head(g, hc.x, hc.y, s, k, q, time);
+    if g.solid.is_none() && matches!(s.head, Head::Helm | Head::Bell | Head::Horn) {
+        // reflet spéculaire du métal
+        let r = l.hr * k;
+        g.ell(hc.x - r * 0.3, hc.y - r * 0.55, r * 0.42, r * 0.16, -0.45, ha(0xffffff, 0.35));
+        g.ell(hc.x - r * 0.45, hc.y - r * 0.5, r * 0.12, r * 0.07, -0.45, ha(0xffffff, 0.7));
+    }
     if s.pauld != NONE {
         g.fill(&Path::new().arc(sh.x + 0.5 * k, sh.y + 0.5 * k, s.pr * k, PI, TAU), hx(s.pauld));
         g.rect(sh.x - (s.pr - 0.5) * k, sh.y + 0.4 * k, s.pr * 2.0 * k, 1.4 * k, hx(s.pauld));
