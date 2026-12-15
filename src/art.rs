@@ -250,6 +250,8 @@ fn head(g: &G, x: f32, y: f32, s: &Sty, k: f32, q: &Q, time: f32) {
             g.fill(&Path::new().arc(x, y, r, PI, TAU).l(x + r, y + r * 0.7).l(x - r, y + r * 0.7), hx(s.helm));
             g.rect(x - r, y + r * 0.1, r * 2.0, r * 0.6, hx(s.helm_d));
             g.ell(x + r * 0.5, y + r * 0.08, r * 0.5, r * 0.2, 0.0, hx(0x0a0810));
+            for j in 0..5 { let a = PI + 0.35 + j as f32 * 0.6; g.circ(x + a.cos() * r * 0.88, y + r * 0.18 + a.sin() * r * 0.05, k * 0.32, hx(s.helm)); }
+            for j in 0..3 { g.circ(x + r * 0.55 + j as f32 * r * 0.14, y + r * 0.48, k * 0.22, hx(0x0a0810)); }
             eyes(g, x + r * 0.28, x + r * 0.72, y + r * 0.08, r * 0.8, s.eye, q.glow);
             if s.plume == NONE {
                 g.rect(x - k * 0.6, y - r - k * 2.5, k * 1.4, k * 2.6, hx(if s.trim != NONE { s.trim } else { s.helm }));
@@ -428,8 +430,19 @@ pub fn puppet(g: &mut G, q: &Q, s: &Sty, k: f32, time: f32) {
         g.save();
         g.tr(f.x, f.y);
         g.rot(-a2 * 0.5);
-        g.rect(-1.6 * k, -1.4 * k, 4.8 * k, 2.6 * k, hx(s.boot));
+        // botte : tige à revers, bout arrondi, semelle
+        let boot = Path::new().m(-1.8 * k, -2.4 * k).l(1.4 * k, -2.4 * k).l(1.5 * k, -1.2 * k).q(3.8 * k, -1.0 * k, 3.6 * k, 0.6 * k).l(3.6 * k, 1.3 * k).l(-2.0 * k, 1.3 * k);
+        g.fill(&boot, hx(s.boot));
+        if g.solid.is_none() {
+            g.rect(-2.0 * k, 0.6 * k, 5.6 * k, 0.7 * k, hx(mix_c(s.boot, 0x000000, 0.5)));
+            g.rect(-2.0 * k, -2.6 * k, 3.6 * k, 0.9 * k, hx(mix_c(s.boot, 0xffffff, 0.22)));
+            g.line(0.2 * k, -1.0 * k, 2.4 * k, -0.6 * k, 0.4 * k, ha(0xffffff, 0.18));
+        }
         g.restore();
+        if s.pauld != NONE && g.solid.is_none() {
+            g.circ(kn.x, kn.y, s.lw * 0.62 * k, hx(s.plate));
+            g.circ(kn.x - 0.4 * k, kn.y - 0.4 * k, s.lw * 0.25 * k, ha(0xffffff, 0.35));
+        }
     };
     let a0 = arm(g, 0, s.arm_b);
     if s.wpn == Wpn::Daggers {
@@ -461,8 +474,15 @@ pub fn puppet(g: &mut G, q: &Q, s: &Sty, k: f32, time: f32) {
     }
     shaded(g, hip, nk, s.tw * k, s.body);
     g.line(hxp + s.tw * 0.28 * k, hy - k, nk.x + s.tw * 0.28 * k, nk.y + k, s.tw * 0.4 * k, hx(s.plate));
+    torso_details(g, s, hip, q.lean, l.tor * k, s.tw * k, k, wv);
     leg(g, 1, s.leg);
     g.rect(hxp - 3.4 * k, hy - 1.6 * k, 7.0 * k, 1.9 * k, hx(s.belt));
+    if g.solid.is_none() {
+        // boucle et bourse
+        g.rect(hxp + 0.6 * k, hy - 1.9 * k, 2.0 * k, 2.4 * k, hx(0xd8b040));
+        g.rect(hxp + 1.1 * k, hy - 1.3 * k, 1.0 * k, 1.2 * k, hx(s.belt));
+        g.fill(&Path::new().m(hxp - 3.0 * k, hy - 0.4 * k).l(hxp - 0.8 * k, hy - 0.4 * k).q(hxp - 0.6 * k, hy + 2.6 * k, hxp - 1.9 * k, hy + 2.8 * k).q(hxp - 3.2 * k, hy + 2.6 * k, hxp - 3.0 * k, hy - 0.4 * k), hx(mix_c(s.belt, 0x000000, 0.25)));
+    }
     if s.lantern {
         g.rect(hxp + 2.5 * k, hy, 2.6 * k, 3.4 * k, hx(0x6ff0d6));
         g.rect(hxp + 2.5 * k, hy - 0.6 * k, 2.6 * k, k, hx(0x2a2838));
@@ -486,7 +506,86 @@ pub fn puppet(g: &mut G, q: &Q, s: &Sty, k: f32, time: f32) {
         g.circ(sh.x + p.x, sh.y + p.y, 2.2 * k * (1.0 + (time * 20.0).sin() * 0.2), ha(s.edge, 0.85));
     }
     weapon(g, s, q, a, v(sw, 1.0), k, false);
-    g.circ(a.x, a.y, 1.3 * k, hx(s.hand));
+    g.circ(a.x, a.y, 1.45 * k, hx(s.hand));
+    if g.solid.is_none() {
+        g.circ(a.x - 0.4 * k, a.y - 0.4 * k, 0.55 * k, ha(0xffffff, 0.25));
+        let fa = q.ua[1] + q.fa[1];
+        let c0 = a - v(fa, 1.6 * k);
+        let n = vec2(fa.cos(), -fa.sin()) * s.aw * 0.55 * k;
+        g.line(c0.x - n.x, c0.y - n.y, c0.x + n.x, c0.y + n.y, 0.9 * k, hx(mix_c(s.hand, 0x000000, 0.35)));
+    }
+}
+
+/// détails du buste, dessinés dans le repère du torse (y vers le haut négatif, de la hanche au cou)
+fn torso_details(g: &mut G, s: &Sty, hip: Vec2, lean: f32, tor: f32, tw: f32, k: f32, wv: f32) {
+    if g.solid.is_some() { return; }
+    g.save();
+    g.tr(hip.x, hip.y);
+    g.rot(lean);
+    let (w, h) = (tw * 0.5, tor);
+    let gold = hx(0xd8b040);
+    let dark = |c: u32| hx(mix_c(c, 0x000000, 0.35));
+    match s.wpn {
+        Wpn::Sword if s.shield != NONE && s.cape != NONE && s.plume != NONE && s.eye != 0xe0533d => {
+            // chevalier : cotte de mailles, tabard brodé d'un soleil
+            for r in 0..4 {
+                let y = -h * 0.95 + r as f32 * 1.3 * k;
+                let mut x = -w * 0.9;
+                while x < w * 0.9 { g.stroke(&Path::new().arc(x, y, 0.55 * k, 0.0, PI), 0.35 * k, ha(0xd8dce6, 0.55)); x += 1.1 * k; }
+            }
+            let tab = Path::new().m(-w * 0.62, -h * 0.72).l(w * 0.62, -h * 0.72).l(w * 0.55, 3.4 * k + wv * 0.2 * k).l(0.0, 4.6 * k + wv * 0.3 * k).l(-w * 0.55, 3.4 * k - wv * 0.2 * k);
+            g.fill(&tab, hx(s.cape));
+            g.stroke(&tab, 0.45 * k, gold);
+            let (sx, sy) = (0.0, -h * 0.38);
+            for j in 0..8 { let a = j as f32 * PI / 4.0; g.line(sx + a.cos() * 0.9 * k, sy + a.sin() * 0.9 * k, sx + a.cos() * 1.9 * k, sy + a.sin() * 1.9 * k, 0.4 * k, gold); }
+            g.circ(sx, sy, 0.9 * k, gold);
+        }
+        Wpn::Bow => {
+            // archère : gilet lacé, sangle du carquois
+            g.line(-w * 0.2, -h * 0.9, -w * 0.2, -h * 0.1, 0.5 * k, dark(s.body));
+            for j in 0..4 {
+                let y = -h * 0.85 + j as f32 * h * 0.2;
+                g.line(-w * 0.45, y, w * 0.05, y + h * 0.1, 0.35 * k, hx(0xe8dcc8));
+                g.line(w * 0.05, y, -w * 0.45, y + h * 0.1, 0.35 * k, hx(0xe8dcc8));
+            }
+            g.line(-w * 1.0, -h * 0.95, w * 0.9, -h * 0.1, 0.9 * k, hx(0x5a3a1a));
+            g.rect(w * 0.1 - 0.6 * k, -h * 0.5 - 0.6 * k, 1.2 * k, 1.2 * k, gold);
+        }
+        Wpn::Daggers => {
+            // assassin : sangles croisées à boucles, fourreau
+            g.line(-w, -h * 0.95, w, -h * 0.1, 0.8 * k, hx(0x3a2030));
+            g.line(w, -h * 0.95, -w, -h * 0.1, 0.8 * k, hx(0x3a2030));
+            g.rect(-0.7 * k, -h * 0.55 - 0.7 * k, 1.4 * k, 1.4 * k, hx(0xb8b0c8));
+            g.line(w * 0.7, -h * 0.4, w * 1.1, -h * 0.05, 1.0 * k, hx(0x241f2e));
+            for j in 0..3 { g.circ(-w * 0.6 + j as f32 * w * 0.6, -h * 0.18, 0.35 * k, hx(0x8a2a4a)); }
+        }
+        Wpn::Staff => {
+            // mage : pan de robe à galon doré, runes brodées, col
+            g.line(0.0, -h * 0.95, 0.0, 3.0 * k, w * 0.5, dark(s.body));
+            g.line(-w * 0.25, -h * 0.95, -w * 0.25, 3.0 * k, 0.4 * k, gold);
+            g.line(w * 0.25, -h * 0.95, w * 0.25, 3.0 * k, 0.4 * k, gold);
+            for j in 0..3 { let y = -h * 0.7 + j as f32 * h * 0.28; g.circ(0.0, y, 0.45 * k, hx(0x8fd8ff)); }
+            g.ell(0.0, -h * 0.98, w * 0.8, 1.0 * k, 0.0, hx(mix_c(s.cape, 0xffffff, 0.1)));
+        }
+        Wpn::Hammer => {
+            // berserker : col de fourrure, sangles en X, cicatrice
+            for j in 0..7 { let x = -w * 0.95 + j as f32 * w * 0.32; g.ell(x, -h * 0.98, 1.2 * k, 1.6 * k, 0.3 * (j as f32 - 3.0) * 0.2, hx(if j % 2 == 0 { 0x8a6a4a } else { 0x6a4a32 })); }
+            g.line(-w * 0.9, -h * 0.8, w * 0.8, -h * 0.05, 0.9 * k, hx(0x3a2418));
+            g.circ(w * 0.0, -h * 0.42, 0.8 * k, hx(0x9a9aa8));
+            g.line(w * 0.3, -h * 0.75, w * 0.6, -h * 0.55, 0.3 * k, hx(0xd88a6a));
+        }
+        _ => {
+            if s.pauld != NONE {
+                // soldats et boss : plastron riveté
+                for j in 0..3 { let y = -h * 0.8 + j as f32 * h * 0.3; g.line(-w * 0.7, y, w * 0.7, y, 0.3 * k, ha(0x000000, 0.35)); g.circ(-w * 0.55, y + 0.6 * k, 0.3 * k, ha(0xffffff, 0.5)); g.circ(w * 0.55, y + 0.6 * k, 0.3 * k, ha(0xffffff, 0.5)); }
+            }
+            if s.crown {
+                g.line(0.0, -h * 0.95, 0.0, -h * 0.1, 0.6 * k, gold);
+                g.circ(0.0, -h * 0.55, 1.1 * k, hx(0xe0533d));
+            }
+        }
+    }
+    g.restore();
 }
 
 /// scarabée rampant : 6 pattes en tripode, carapace segmentée, mandibules

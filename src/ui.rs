@@ -412,7 +412,7 @@ impl Game {
             let w = if row { (inner - gap * (n - 1.0)) / n } else { inner };
             let ds = if is_cls { 12.5 } else { 13.5 };
             let wrapped: Vec<Vec<String>> = cards.iter().map(|c| self.wrap(&c.desc, ds, w - 20.0)).collect();
-            let top_h = if is_cls && row { 96.0 } else { 0.0 };
+            let top_h = if is_cls && row { 104.0 } else { 0.0 };
             let mut hmax: f32 = 0.0;
             for wl in &wrapped { hmax = hmax.max(top_h + 50.0 + wl.len() as f32 * (ds + 4.5) + if is_cls { 40.0 } else { 22.0 }); }
             if !row { hmax = if is_cls { 58.0 } else { hmax.min(110.0) }; }
@@ -424,7 +424,7 @@ impl Game {
                 let a = if c.on { 1.0 } else { 0.45 };
                 if let (Some(k), true) = (c.cls, row) {
                     lay.push(It::Dot { x: cx + w / 2.0, y: cy + 80.0, r: 26.0, c: ha(c.col, if sel { 0.16 } else { 0.07 }) });
-                    lay.push(It::Puppet { x: cx + w / 2.0, y: cy + 88.0, c: k, k: 1.55, a });
+                    lay.push(It::Puppet { x: cx + w / 2.0, y: cy + 98.0, c: k, k: 1.45, a });
                     lay.push(It::Txt { x: cx + w / 2.0, y: cy + top_h + 22.0, s: 16.0, c: ha(c.col, a), serif: true, t: c.name.clone(), al: 0.5 });
                     for (j, l) in wrapped[i].iter().enumerate() {
                         lay.push(It::Txt { x: cx + w / 2.0, y: cy + top_h + 44.0 + j as f32 * (ds + 4.5), s: ds, c: ha(0xb9b2c8, a), serif: false, t: l.clone(), al: 0.5 });

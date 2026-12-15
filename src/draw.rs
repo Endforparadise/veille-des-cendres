@@ -944,7 +944,7 @@ impl Game {
         match e.t {
             Ek::Husk => {
                 let q = pose_husk(e, t);
-                let k = if e.elite { 1.15 } else { 1.0 };
+                let k = if e.elite { 1.3 } else { 1.12 };
                 fancy(g, cx, by + 1.0, e.dir * (1.0 + sq * 0.2), 1.0 - sq * 0.15, e.b.w, rim, &mut |g| puppet(g, &q, &HUSK, k, t));
             }
             Ek::Crawler => {
@@ -983,7 +983,7 @@ impl Game {
         }
         let q = self.pose_hero();
         let rim = hx(mix(col, 0xffffff, 0.45));
-        fancy(g, p.b.cx(), p.b.y + p.b.h + 1.0, p.face * (1.0 - sq * 0.4), 1.0 + sq * 0.4, if p.b.on_g { p.b.w } else { 0.0 }, rim, &mut |g| puppet(g, &q, CLASS_STY[cls], 1.0, t));
+        fancy(g, p.b.cx(), p.b.y + p.b.h + 1.0, p.face * (1.0 - sq * 0.4), 1.0 + sq * 0.4, if p.b.on_g { p.b.w } else { 0.0 }, rim, &mut |g| puppet(g, &q, CLASS_STY[cls], 1.15, t));
         if let Some(sv) = self.stick {
             if sv.length() > 0.35 && p.atk_t <= 0.0 {
                 g.save();
